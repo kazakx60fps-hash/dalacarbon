@@ -24,6 +24,7 @@ from .auth import bp as auth_bp  # noqa: E402
 from .google_auth import init_google  # noqa: E402
 from .main import bp as main_bp  # noqa: E402
 from .api import bp as api_bp  # noqa: E402
+from .assistant import bp as assistant_bp  # noqa: E402
 from .security import add_security_headers, csrf_token  # noqa: E402
 
 _NDVI_RAMP = 6
@@ -100,6 +101,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Нақты серверде міндетті түрде толтырыңыз: Host тақырыбын бұрмалау шабуылынан қорғайды.
         APP_BASE_URL=os.environ.get("APP_BASE_URL", "").strip().rstrip("/"),
         PASSWORD_RESET_TTL_MIN=30,
+        # ИИ көмекші: Google Gemini API (aistudio.google.com → Get API key). Бос болса — көмекші өшірулі.
+        GEMINI_API_KEY=os.environ.get("GEMINI_API_KEY", "").strip(),
+        GEMINI_MODEL=os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.8-flash",
+        GEMINI_FALLBACK_MODEL=os.environ.get("GEMINI_FALLBACK_MODEL", "").strip() or "gemini-3.5-flash-lite",
+        ASSISTANT_RATE=(20, 600),  # бір пайдаланушыға 10 минутта 20 сұрақ
     )
     if test_config:
         app.config.update(test_config)
@@ -110,6 +116,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(api_bp)  # мобильді қосымша: /api/v1
+    app.register_blueprint(assistant_bp)  # ИИ көмекші: /dashboard/assistant
     init_google(app)
     app.after_request(add_security_headers)
 

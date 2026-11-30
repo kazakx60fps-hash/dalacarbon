@@ -13,6 +13,10 @@ class AppState extends ChangeNotifier {
   final Set<String> readMessages = {};
   bool notifsRead = false;
 
+  /// ИИ көмекшімен әңгіме (тек жадта; шыққанда өшеді): {role: user|assistant, text, tools}.
+  final List<Json> chat = [];
+  bool get assistantOn => dash?['assistant'] == true;
+
   Json get data => (dash?['data'] as Json?) ?? const {};
   Json get numbers => (dash?['numbers'] as Json?) ?? const {};
   List<Json> list(String key) => ((dash?[key] as List?) ?? const []).cast<Json>();
@@ -58,6 +62,7 @@ class AppState extends ChangeNotifier {
     user = null;
     dash = null;
     readMessages.clear();
+    chat.clear();
     notifsRead = false;
     notifyListeners();
   }

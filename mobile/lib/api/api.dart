@@ -63,19 +63,19 @@ class Api {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
-  Future<http.Response> _raw(String method, String path, [Json? body]) async {
+  Future<http.Response> _raw(String method, String path, [Json? body, Duration timeout = const Duration(seconds: 15)]) async {
     final req = http.Request(method, _uri(path))..headers.addAll(_headers);
     if (body != null) req.body = jsonEncode(body);
     try {
-      final streamed = await req.send().timeout(const Duration(seconds: 15));
+      final streamed = await req.send().timeout(timeout);
       return await http.Response.fromStream(streamed);
     } catch (_) {
       throw ApiException('Серверге қосылу мүмкін болмады ($base). Сервер іске қосылғанын және мекенжайды тексеріңіз.');
     }
   }
 
-  Future<Json> _send(String method, String path, [Json? body]) async {
-    final res = await _raw(method, path, body);
+  Future<Json> _send(String method, String path, [Json? body, Duration timeout = const Duration(seconds: 15)]) async {
+    final res = await _raw(method, path, body, timeout);
     if (res.statusCode == 204) return {};
     Json data;
     try {
@@ -124,6 +124,11 @@ class Api {
   Future<Json> dashboard() => _send('GET', '/dashboard');
   Future<Json> addParcel(Json form) async => (await _send('POST', '/parcels', form))['parcel'] as Json;
   Future<void> deleteParcel(int id) => _send('DELETE', '/parcels/$id');
+
+  /// ИИ көмекші (Gemini агенті серверде). messages: [{role: user|assistant, text}].
+  /// Жауап: {reply, tools}. Агент құралдарды бірнеше рет шақыруы мүмкін — сондықтан күту ұзағырақ.
+  Future<Json> assistant(List<Json> messages) =>
+      _send('POST', '/assistant', {'messages': messages}, const Duration(seconds: 90));
 
   Future<String> reportCsv() async {
     final res = await _raw('GET', '/report.csv');

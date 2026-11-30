@@ -10,6 +10,7 @@ import '../widgets/fade_route.dart';
 import '../widgets/scan_loading.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart';
+import 'assistant_screen.dart';
 import 'more_screens.dart';
 import 'sheets.dart';
 import 'tabs/analytics_tab.dart';
@@ -83,7 +84,10 @@ class _HomeShellState extends State<HomeShell> {
         SearchItem(Icons.add_rounded, 'Алқап қосу', 'Әрекет', addParcel),
         SearchItem(Icons.description_outlined, 'MRV есебі (CSV)', 'Әрекет', () => showReport(context)),
         SearchItem(Icons.notifications_none_rounded, 'Хабарламалар', 'Әрекет', () => showNotifications(context)),
+        if (AppState.i.assistantOn) SearchItem(Icons.auto_awesome_rounded, 'ИИ көмекшіден сұрау', 'Әрекет', openAssistant),
       ];
+
+  void openAssistant() => open(const AssistantScreen());
 
   Future<void> addParcel() async {
     final p = await showAddParcel(context);
@@ -102,6 +106,7 @@ class _HomeShellState extends State<HomeShell> {
       search: () => showSearchSheet(context, searchItems),
       logout: logout,
       reload: _load,
+      assistant: openAssistant,
     );
     Widget body;
     if (_error != null) {
@@ -124,6 +129,10 @@ class _HomeShellState extends State<HomeShell> {
         Positioned.fill(child: body),
         if (_loading) const Positioned.fill(child: ScanLoading()),
       ]),
+      // ИИ көмекші: Алқаптар (өз батырмасы бар) мен Картадан басқа беттерде.
+      floatingActionButton: AppState.i.assistantOn && !_loading && _error == null && _tab != 2 && _tab != 3
+          ? AssistantFab(onPressed: openAssistant)
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         backgroundColor: Colors.white,
@@ -151,6 +160,7 @@ class ShellActions {
     required this.search,
     required this.logout,
     required this.reload,
+    required this.assistant,
   });
 
   final void Function(int) goTab;
@@ -159,4 +169,5 @@ class ShellActions {
   final VoidCallback search;
   final Future<void> Function() logout;
   final Future<void> Function() reload;
+  final VoidCallback assistant;
 }

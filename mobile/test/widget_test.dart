@@ -1,8 +1,10 @@
 // Қосымшаның ағыны (серверсіз бөлігі) және сандарды пішімдеу.
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dalacarbon_mobile/main.dart';
+import 'package:dalacarbon_mobile/screens/assistant_screen.dart';
 import 'package:dalacarbon_mobile/screens/login_screen.dart';
 import 'package:dalacarbon_mobile/screens/splash_screen.dart';
 import 'package:dalacarbon_mobile/util/format.dart';
@@ -38,5 +40,20 @@ void main() {
     expect(roundHalfEven(1912.5), 1912); // сервердегі Python round() сияқты
     expect(roundHalfEven(1913.5), 1914);
     expect(roundHalfEven(10.2), 10);
+  });
+
+  test('ИИ жауабындағы **қалың** мәтін бөлінеді', () {
+    final s = MiniMarkdown.spans('Табыс: **\$1 530** жылына');
+    expect(s.map((e) => e.text), ['Табыс: ', '\$1 530', ' жылына']);
+    expect(s[1].style?.fontWeight, FontWeight.w800);
+    expect(MiniMarkdown.spans('жабылмаған **белгі').single.text, 'жабылмаған белгі');
+  });
+
+  testWidgets('ИИ жауабы: тізім мен абзацтар', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(body: MiniMarkdown('Кеңестер:\n- Жыртпай егу\n- **Жамылғы** дақыл\n\n1. Бірінші'))));
+    expect(find.text('•'), findsNWidgets(2));
+    expect(find.text('1.'), findsOneWidget);
+    expect(find.textContaining('Жыртпай егу', findRichText: true), findsOneWidget);
   });
 }

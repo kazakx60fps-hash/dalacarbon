@@ -663,6 +663,7 @@
       else if (li.dataset.open) openDialog(li.dataset.open);
       else if (li.dataset.href) { toast('Есеп дайындалуда — CSV файл жүктеледі'); location.href = li.dataset.href; }
       else if (li.hasAttribute('data-sat')) refreshSatellite();
+      else if (li.hasAttribute('data-ai')) window.dcAssistant?.open();
     });
   }
   pInput.addEventListener('keydown', (e) => {

@@ -23,6 +23,8 @@ class MoreTab extends StatelessWidget {
         final s = AppState.i;
         final user = s.user ?? const {};
         final tiles = [
+          if (s.assistantOn)
+            (Icons.auto_awesome_rounded, 'ИИ көмекші', 'Алқаптар мен көміртегі туралы сұраңыз', actions.assistant, 0),
           (Icons.calendar_month_outlined, 'Кесте', 'Сынама, спутник, кездесулер', () => actions.open(const ScheduleScreen()), 0),
           (Icons.inbox_outlined, 'Хабарлар', '${s.unreadMessages} оқылмаған', () => actions.open(const InboxScreen()), s.unreadMessages),
           (Icons.notifications_none_rounded, 'Хабарламалар', 'Спутник мен сынама жаңалықтары', () => showNotifications(context), s.unreadNotifs),

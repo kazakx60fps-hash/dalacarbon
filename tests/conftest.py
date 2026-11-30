@@ -27,6 +27,7 @@ def app(db_url):
     return create_app({
         "TESTING": True, "SECRET_KEY": "test-secret", "DATABASE_URL": db_url,
         "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "SENTINEL_HUB_INSTANCE_ID": "", "MAIL_SERVER": "", "APP_BASE_URL": "",
+        "GEMINI_API_KEY": "",  # тесттер ешқашан нақты Gemini-ге жүгінбейді
     })
 
 

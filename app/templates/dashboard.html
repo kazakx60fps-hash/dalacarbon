@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dash3.css') }}">
+{% if assistant_on %}<link rel="stylesheet" href="{{ url_for('static', filename='css/assistant.css') }}">{% endif %}
 <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/dash3-noscript.css') }}"></noscript>
 {% endblock %}
 {% block body_class %}is-dash3{% endblock %}
@@ -466,6 +467,7 @@
       <li role="option" data-href="{{ url_for('main.report_csv') }}" tabindex="-1">{{ icon("download", 16) }}<span>Есепті жүктеу (CSV)</span><small>Әрекет</small></li>
       <li role="option" data-sat tabindex="-1">{{ icon("refresh", 16) }}<span>Спутник суретін жаңарту</span><small>Әрекет</small></li>
       <li role="option" data-open="drawer" tabindex="-1">{{ icon("clock", 16) }}<span>Белсенділік журналы</span><small>Әрекет</small></li>
+      {% if assistant_on %}<li role="option" data-ai tabindex="-1">{{ icon("sparkle", 16) }}<span>ИИ көмекшіден сұрау</span><small>Әрекет</small></li>{% endif %}
     </ul>
     <p class="palette__empty" data-palette-empty hidden>Ештеңе табылмады</p>
   </div>
@@ -484,6 +486,35 @@
   </div>
 </dialog>
 
+{# ── ИИ көмекші (Gemini): оң жақ төменгі бұрыштағы батырма және чат терезесі ── #}
+{% if assistant_on %}
+<button type="button" class="ai-fab" id="ai-fab" aria-controls="ai-panel" aria-expanded="false">
+  <span class="ai-fab__ring" aria-hidden="true"></span>{{ icon("sparkle", 21) }}<span class="ai-fab__label">ИИ көмекші</span>
+</button>
+<section class="ai-panel" id="ai-panel" role="dialog" aria-labelledby="ai-title" hidden>
+  <header class="ai-panel__head">
+    <span class="ai-panel__avatar" aria-hidden="true">{{ icon("sparkle", 19) }}</span>
+    <div class="ai-panel__title"><h2 id="ai-title">Дала көмекшісі</h2><p><span class="ai-dot" aria-hidden="true"></span>Алқаптарыңыздың деректерімен жұмыс істейді</p></div>
+    <button type="button" class="icon-btn" id="ai-reset" aria-label="Жаңа әңгіме" title="Жаңа әңгіме">{{ icon("refresh", 16) }}</button>
+    <button type="button" class="icon-btn" id="ai-close" aria-label="Жабу" title="Жабу">{{ icon("x", 17) }}</button>
+  </header>
+  <div class="ai-log" id="ai-log" aria-live="polite" aria-busy="false">
+    <div class="ai-msg ai-msg--bot ai-msg--hello"><p>Сәлеметсіз бе, {{ display_name }}! Мен алқаптарыңыз, көміртегі есебі, кесте мен NDVI картасы туралы сұрақтарға жауап беремін.</p></div>
+  </div>
+  <div class="ai-chips" id="ai-chips">
+    {% for q in ["Алқаптарым жылына қанша табыс әкеледі?", "300 га алқапқа көміртегі есебін шығар", "Бүгін қандай жұмыстар бар?", "Топырақтағы көміртегін қалай арттырамын?"] %}
+    <button type="button" class="ai-chip" data-q="{{ q }}">{{ q }}</button>
+    {% endfor %}
+  </div>
+  <form class="ai-form" id="ai-form" action="{{ url_for('assistant.web_chat') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <textarea name="q" rows="1" maxlength="2000" placeholder="Сұрағыңызды жазыңыз…" aria-label="Сұрақ" required></textarea>
+    <button type="submit" class="ai-send" aria-label="Жіберу" title="Жіберу (Enter)">{{ icon("send", 18) }}</button>
+  </form>
+  <p class="ai-note">Сұрақтар Google Gemini-ге жіберіледі. Маңызды шешім алдында жауапты тексеріңіз.</p>
+</section>
+{% endif %}
+
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script type="application/json" id="dash-data">{{ data | tojson }}</script>
 {% endblock %}
@@ -491,4 +522,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/dash3.js') }}" defer></script>
+{% if assistant_on %}<script src="{{ url_for('static', filename='js/assistant.js') }}" defer></script>{% endif %}
 {% endblock %}

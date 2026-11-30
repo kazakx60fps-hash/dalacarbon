@@ -217,6 +217,7 @@ def dashboard_context(user: dict) -> dict:
         inbox=INBOX,
         notifs=NOTIFS,
         activity=ACTIVITY,
+        assistant_on=bool(current_app.config.get("GEMINI_API_KEY")),
         data=data,
     )
 

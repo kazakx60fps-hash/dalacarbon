@@ -12,8 +12,9 @@ import hashlib
 import secrets
 from functools import wraps
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
+from .assistant import AssistantError, chat
 from .auth import request_password_reset
 from .db import (
     DuplicateUserError,
@@ -228,6 +229,7 @@ def dashboard():
         crops=[{"key": k, "label": v} for k, v in CROPS],
         practices=[{"key": k, "label": v} for k, v in PRACTICES],
         data=ctx["data"],
+        assistant=bool(current_app.config.get("GEMINI_API_KEY")),
     )
 
 
@@ -254,6 +256,18 @@ def remove_parcel(parcel_id: int):
     if not delete_parcel(get_db(), g.api_user["id"], parcel_id):
         return _error("Алқап табылмады", 404)
     return jsonify(ok=True)
+
+
+@bp.post("/assistant")
+@token_required
+def assistant():
+    """ИИ көмекші. Денесі: {"messages": [{"role": "user"|"assistant", "text": "..."}]}."""
+    payload = request.get_json(silent=True)
+    history = payload.get("messages") if isinstance(payload, dict) else None
+    try:
+        return jsonify(ok=True, **chat(g.api_user, history))
+    except AssistantError as e:
+        return _error(e.message, e.status)
 
 
 @bp.get("/report.csv")
