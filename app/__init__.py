@@ -107,9 +107,17 @@ def create_app(test_config: dict | None = None) -> Flask:
         GEMINI_MODEL=os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.8-flash",
         GEMINI_FALLBACK_MODEL=os.environ.get("GEMINI_FALLBACK_MODEL", "").strip() or "gemini-3.5-flash-lite",
         ASSISTANT_RATE=(20, 600),  # бір пайдаланушыға 10 минутта 20 сұрақ
+        # Құпиясөзді таңдап көруден (brute force) және спамнан қорғаныс: (саны, секунд)
+        LOGIN_USER_RATE=(10, 900),   # бір логинге 15 минутта 10 қате кіру
+        LOGIN_IP_RATE=(50, 900),     # бір IP-ден 15 минутта 50 қате кіру
+        REGISTER_RATE=(5, 3600),     # бір IP-ден сағатына 5 жаңа аккаунт
+        FORGOT_RATE=(10, 3600),      # бір IP-ден сағатына 10 қалпына келтіру сұрауы
     )
     if test_config:
         app.config.update(test_config)
+    # Нақты сервер (APP_BASE_URL https://...) — cookie тек HTTPS арқылы жүреді.
+    if app.config["APP_BASE_URL"].startswith("https://"):
+        app.config["SESSION_COOKIE_SECURE"] = True
     if not app.config["SECRET_KEY"]:
         raise RuntimeError("SECRET_KEY орнатылмаған (.env файлын тексеріңіз)")
 

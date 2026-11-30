@@ -118,7 +118,9 @@ def test_existing_password_account_gets_linked(gclient, google_says, db_url):
     assert res.headers["Location"].endswith("/dashboard")
     username, sub, pw_hash, _ = user_row(db_url, "fermer.dala@gmail.com")
     assert (username, sub) == ("jasyl_dala", "1098765432100")
-    assert pw_hash.startswith("$argon2id$")  # құпиясөзбен кіру де сақталды
+    # Email расталмаған (тіркелуде хат жоқ) — бөтен адам ашқан болуы мүмкін, сондықтан құпиясөз өшірілді.
+    # Иесі «Құпиясөзді ұмыттым» арқылы қайта қоя алады. Толығырақ: tests/test_security.py
+    assert pw_hash is None
 
 
 def test_unverified_email_is_refused(gclient, google_says, db_url):

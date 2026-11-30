@@ -15,7 +15,15 @@ from functools import wraps
 from flask import Blueprint, current_app, g, jsonify, request
 
 from .assistant import AssistantError, chat
-from .auth import request_password_reset
+from .auth import (
+    forgot_wait,
+    login_failed,
+    login_succeeded,
+    login_wait,
+    register_done,
+    register_wait,
+    request_password_reset,
+)
 from .billing import BillingError, billing_context, pay, quote, subscription_status
 from .db import (
     DuplicateUserError,
@@ -32,7 +40,7 @@ from .db import (
     update_password_hash,
 )
 from .main import _parcel_json, csv_response, dashboard_context
-from .security import hash_password, needs_rehash, verify_dummy, verify_password
+from .security import hash_password, needs_rehash, verify_dummy, verify_password, wait_message
 from .validators import (
     CROPS,
     FARM_TYPES,
@@ -73,6 +81,12 @@ def _form() -> dict[str, str]:
 
 def _error(message: str, status: int, **extra):
     return jsonify(ok=False, error=message, **extra), status
+
+
+def _too_many(seconds: int):
+    resp = jsonify(ok=False, error=wait_message(seconds), retry_after=seconds)
+    resp.headers["Retry-After"] = str(seconds)
+    return resp, 429
 
 
 def _bearer() -> str | None:
@@ -146,6 +160,9 @@ def login():
     data, errors = validate_login(_form())
     if errors:
         return _error("Өрістерді толтырыңыз", 422, errors=errors)
+    wait = login_wait(data["login"])
+    if wait:
+        return _too_many(wait)
     conn = get_db()
     user = find_user_by_login(conn, data["login"])
     if user is None:
@@ -154,7 +171,9 @@ def login():
     else:
         ok = verify_password(user["password_hash"], data["password"])
     if not ok:
+        login_failed(data["login"])
         return _error(MESSAGES["invalid_credentials"], 401)  # OWASP: бірдей жауап
+    login_succeeded(data["login"])
     if needs_rehash(user["password_hash"]):
         update_password_hash(conn, user["id"], hash_password(data["password"]))
     return jsonify(ok=True, token=_issue_token(user), user=_user_json(user))
@@ -162,6 +181,9 @@ def login():
 
 @bp.post("/auth/register")
 def register():
+    wait = register_wait()
+    if wait:
+        return _too_many(wait)
     data, errors = validate_registration(_form())
     conn = get_db()
     if not errors:
@@ -184,6 +206,7 @@ def register():
                 errors[field] = MESSAGES[f"{field}_taken"]
     if errors:
         return _error("Белгіленген өрістерді тексеріңіз", 422, errors=errors)
+    register_done()
     user = find_user_by_login(conn, data["username"])
     return jsonify(ok=True, token=_issue_token(user), user=_user_json(user)), 201
 
@@ -193,6 +216,9 @@ def forgot():
     email, error = validate_reset_request(_form())
     if error:
         return _error(error, 422, errors={"email": error})
+    wait = forgot_wait()
+    if wait:
+        return _too_many(wait)
     request_password_reset(email)
     # Email тіркелген бе, жоқ па — жауап бірдей.
     return jsonify(ok=True, message="Егер бұл email тіркелген болса, оған сілтеме жіберілді."), 202

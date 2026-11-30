@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import secrets
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import Blueprint, current_app, g, redirect, render_template, request, session, url_for
 
@@ -23,7 +25,16 @@ from .db import (
     update_password_hash,
 )
 from .mailer import send_mail
-from .security import check_csrf, hash_password, needs_rehash, verify_dummy, verify_password
+from .security import (
+    check_csrf,
+    client_ip,
+    get_limiter,
+    hash_password,
+    needs_rehash,
+    verify_dummy,
+    verify_password,
+    wait_message,
+)
 from .validators import (
     FARM_TYPES,
     MESSAGES,
@@ -74,6 +85,42 @@ def login_required(view):
     return wrapped
 
 
+# ---------- Жиілікті шектеу (сайт пен мобильді API ортақ) ----------
+# Қате кіру екі кілтпен саналады: логин бойынша (бір аккаунтты таңдап көру) және IP бойынша
+# (көп аккаунтты қатар таңдап көру). Сәтті кіргенде сол логиннің есебі нөлденеді.
+
+def _login_keys(login: str) -> list[tuple[str, str]]:
+    return [("login_user", login.strip().lower()), ("login_ip", client_ip())]
+
+
+def login_wait(login: str) -> int:
+    """Кіру уақытша жабық болса — қанша секунд күту керек (0 — кіруге болады)."""
+    return max(get_limiter(name).retry_after(key) for name, key in _login_keys(login))
+
+
+def login_failed(login: str) -> None:
+    for name, key in _login_keys(login):
+        get_limiter(name).record(key)
+
+
+def login_succeeded(login: str) -> None:
+    get_limiter("login_user").reset(login.strip().lower())
+
+
+def register_wait() -> int:
+    return get_limiter("register").retry_after(client_ip())
+
+
+def register_done() -> None:
+    get_limiter("register").record(client_ip())
+
+
+def forgot_wait() -> int:
+    """Қалпына келтіру сұрауын санайды. Шектен асса — күту секунды (email бар-жоғына тәуелсіз)."""
+    limiter = get_limiter("forgot")
+    return 0 if limiter.allow(client_ip()) else limiter.retry_after(client_ip())
+
+
 @bp.get("/")
 def index():
     return redirect(url_for("main.dashboard" if g.user else "auth.login"))
@@ -81,11 +128,12 @@ def index():
 
 # ---------- Тіркелу ----------
 
-def _render_register(form, errors: dict[str, str], status: int = 200):
+def _render_register(form, errors: dict[str, str], status: int = 200, form_error: str | None = None):
     values = {name: form.get(name, "") for name in _KEPT_FIELDS}
     html = render_template(
         "register.html",
         values=values,
+        form_error=form_error,
         newsletter=form.get("newsletter") == "on",
         errors=errors,
         regions=REGIONS,
@@ -102,6 +150,9 @@ def register():
         return _render_register({}, {})
 
     check_csrf()
+    wait = register_wait()
+    if wait:
+        return _render_register(request.form, {}, status=429, form_error=wait_message(wait))
     data, errors = validate_registration(request.form)
 
     if not errors:
@@ -128,6 +179,7 @@ def register():
     if errors:
         return _render_register(request.form, errors, status=422)
 
+    register_done()
     # Post/Redirect/Get: бетті жаңарту форманы қайта жібермейді.
     session["registered_username"] = data["username"]
     return redirect(url_for("auth.register_success"), code=303)
@@ -145,9 +197,11 @@ def register_success():
 # ---------- Кіру ----------
 
 def _render_login(login_value: str, errors: dict[str, str], failed: bool, remember: bool,
-                  status: int = 200, notice: str | None = None, success: str | None = None):
+                  status: int = 200, notice: str | None = None, success: str | None = None,
+                  limited: str | None = None):
     html = render_template(
         "login.html",
+        limit_notice=limited,
         login_value=login_value,
         errors=errors,
         failed=failed,
@@ -171,6 +225,11 @@ def login():
     if errors:
         return _render_login(data["login"], errors, failed=False, remember=data["remember"], status=422)
 
+    wait = login_wait(data["login"])
+    if wait:
+        return _render_login(data["login"], {}, failed=False, remember=data["remember"], status=429,
+                             limited=wait_message(wait))
+
     conn = get_db()
     user = find_user_by_login(conn, data["login"])
     if user is None:
@@ -180,8 +239,11 @@ def login():
         ok = verify_password(user["password_hash"], data["password"])
 
     if not ok:
+        login_failed(data["login"])
         # Логин жоқ па, құпиясөз қате ме — пайдаланушыға бірдей жауап.
         return _render_login(data["login"], {}, failed=True, remember=data["remember"], status=401)
+
+    login_succeeded(data["login"])
 
     if needs_rehash(user["password_hash"]):
         update_password_hash(conn, user["id"], hash_password(data["password"]))
@@ -210,12 +272,32 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _external_url(endpoint: str, **values) -> str:
-    """APP_BASE_URL берілсе — сол (Host тақырыбына сенбейміз), әйтпесе сұраныстың хосты."""
+_DEV_HOSTS = {"localhost", "10.0.2.2"}  # 10.0.2.2 — Android эмуляторынан компьютерге
+
+
+def _is_local_host(host: str) -> bool:
+    """Сұраныс компьютердің өзінен немесе жергілікті желіден (Wi-Fi) келді ме."""
+    name = (urlsplit("//" + host).hostname or "").lower()
+    if name in _DEV_HOSTS or name.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
+def _external_url(endpoint: str, **values) -> str | None:
+    """Хаттағы сілтеме. APP_BASE_URL берілсе — сол (Host тақырыбына сенбейміз).
+    Берілмесе, тек жергілікті әзірлеуде сұраныстың хостын аламыз: интернеттегі серверде бөтен
+    Host жіберіп, сілтемені өз сайтына бұру (password reset poisoning) мүмкін болмасын."""
     base = current_app.config.get("APP_BASE_URL")
     if base:
         return base + url_for(endpoint, **values)
-    return url_for(endpoint, _external=True, **values)
+    if _is_local_host(request.host):
+        return url_for(endpoint, _external=True, **values)
+    current_app.logger.error("APP_BASE_URL орнатылмаған: %s хостына хат сілтемесі жасалмады", request.host)
+    return None
 
 
 def _reset_email(link: str, ttl: int) -> str:
@@ -244,8 +326,10 @@ def request_password_reset(email: str) -> None:
     if user and not reset_recently_requested(conn, user["id"], RESET_THROTTLE_SECONDS):
         token = secrets.token_urlsafe(32)
         ttl = current_app.config["PASSWORD_RESET_TTL_MIN"]
-        create_password_reset(conn, user["id"], _token_hash(token), ttl)
         link = _external_url("auth.reset_password", token=token)
+        if link is None:
+            return
+        create_password_reset(conn, user["id"], _token_hash(token), ttl)
         send_mail(user["email"], "DalaCarbon AI — құпиясөзді қалпына келтіру", _reset_email(link, ttl))
 
 
@@ -258,6 +342,9 @@ def forgot_password():
     email, error = validate_reset_request(request.form)
     if error:
         return render_template("forgot.html", email_value=email, error=error), 422
+    wait = forgot_wait()
+    if wait:
+        return render_template("forgot.html", email_value=email, error=wait_message(wait)), 429
 
     request_password_reset(email)
 

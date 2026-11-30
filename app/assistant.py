@@ -13,9 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
-import time
-from collections import defaultdict, deque
 from datetime import date, datetime
 
 import requests
@@ -35,7 +32,7 @@ from .main import (
     _parcel_json,
     _pilot_numbers,
 )
-from .security import check_csrf
+from .security import check_csrf, get_limiter
 from .validators import FARM_TYPES, REGIONS, label_for
 
 log = logging.getLogger(__name__)
@@ -269,32 +266,6 @@ def run_tool(user: dict, name: str, args: dict | None) -> dict:
 
 # ---------- Сұраныс жиілігін шектеу (тегін квотаны қорғау) ----------
 
-class RateLimiter:
-    def __init__(self, limit: int, window_s: int):
-        self.limit, self.window = limit, window_s
-        self._hits: dict[int, deque] = defaultdict(deque)
-        self._lock = threading.Lock()
-
-    def allow(self, key: int) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            q = self._hits[key]
-            while q and now - q[0] > self.window:
-                q.popleft()
-            if len(q) >= self.limit:
-                return False
-            q.append(now)
-            return True
-
-
-def _limiter() -> RateLimiter:
-    ext = current_app.extensions
-    if "assistant_limiter" not in ext:
-        limit, window = current_app.config.get("ASSISTANT_RATE", (20, 600))
-        ext["assistant_limiter"] = RateLimiter(limit, window)
-    return ext["assistant_limiter"]
-
-
 # ---------- Әңгіме ----------
 
 def parse_history(raw) -> list[dict]:
@@ -383,7 +354,7 @@ def chat(user: dict, history) -> dict:
     if not current_app.config.get("GEMINI_API_KEY"):
         raise AssistantError("ИИ көмекші әлі бапталмаған: серверде GEMINI_API_KEY жоқ.")
     contents = parse_history(history)
-    if not _limiter().allow(user["id"]):
+    if not get_limiter("assistant").allow(user["id"]):
         raise AssistantError("Сұрақтар тым жиі. Бірнеше минуттан кейін қайталаңыз.", 429)
 
     used: list[str] = []

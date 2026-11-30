@@ -102,8 +102,10 @@ def callback():
 
     user = find_user_by_email(conn, email)
     if user:
-        # Google email-ді растаған — бұрын тіркелген аккаунтқа байланыстырамыз.
-        link_google(conn, user["id"], sub)
+        # Google email-ді растаған — бұрын тіркелген аккаунтқа байланыстырамыз. Email бұрын
+        # расталмаған болса, ескі құпиясөз бен сессиялар жабылады (бөтен адам ашқан болуы мүмкін).
+        if link_google(conn, user["id"], sub):
+            current_app.logger.info("google link user=%s: unverified password removed", user["id"])
         return _login(user["id"])
 
     session[_PENDING] = {"sub": sub, "email": email, "name": info.get("name") or ""}

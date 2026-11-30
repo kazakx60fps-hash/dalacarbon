@@ -55,6 +55,11 @@ COMMENT ON TABLE parcels IS 'Пайдаланушы алқаптары (MRV ес
 -- сілтеме бір рет қана жарамды және 30 минуттан кейін ескіреді.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_epoch INTEGER NOT NULL DEFAULT 0;  -- өссе, ескі сессиялар жабылады
 
+-- Email расталды ма: Google растаған немесе хаттағы қалпына келтіру сілтемесі ашылған.
+-- Расталмаған аккаунтқа Google байланғанда құпиясөз өшіріледі (account pre-hijacking-ке қарсы).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE users SET email_verified = TRUE WHERE google_sub IS NOT NULL AND NOT email_verified;
+
 CREATE TABLE IF NOT EXISTS password_resets (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id    BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,

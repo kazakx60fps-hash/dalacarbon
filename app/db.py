@@ -117,11 +117,27 @@ def find_user_by_email(conn: psycopg.Connection, email: str) -> dict | None:
     ).fetchone()
 
 
-def link_google(conn: psycopg.Connection, user_id: int, sub: str) -> None:
-    """Бар аккаунтқа Google-ды байланыстырады (тек бос болса)."""
-    conn.execute(
-        "UPDATE users SET google_sub = %s WHERE id = %s AND google_sub IS NULL", (sub, user_id)
-    )
+def link_google(conn: psycopg.Connection, user_id: int, sub: str) -> bool:
+    """Бар аккаунтқа Google-ды байланыстырады (тек бос болса). Google email-ді растады.
+
+    Аккаунттың email-і бұрын расталмаған болса, оны басқа біреу ашып, өз құпиясөзін қойған болуы
+    мүмкін (account pre-hijacking). Сондықтан: құпиясөз өшіріледі (иесі «Құпиясөзді ұмыттым»
+    арқылы қайта қоя алады) және барлық ашық сессиялар мен API токендері жабылады.
+    True — құпиясөз өшірілді."""
+    row = conn.execute(
+        """
+        UPDATE users u
+           SET google_sub     = %s,
+               email_verified = TRUE,
+               password_hash  = CASE WHEN old.email_verified THEN old.password_hash END,
+               session_epoch  = old.session_epoch + CASE WHEN old.email_verified THEN 0 ELSE 1 END
+          FROM users old
+         WHERE u.id = %s AND old.id = u.id AND u.google_sub IS NULL
+        RETURNING NOT old.email_verified AS password_dropped
+        """,
+        (sub, user_id),
+    ).fetchone()
+    return bool(row and row["password_dropped"])
 
 
 def insert_google_user(
@@ -139,9 +155,9 @@ def insert_google_user(
     try:
         row = conn.execute(
             """
-            INSERT INTO users (email, username, full_name, google_sub, region, farm_type, newsletter)
+            INSERT INTO users (email, username, full_name, google_sub, region, farm_type, newsletter, email_verified)
             VALUES (%(email)s, %(username)s, %(full_name)s, %(google_sub)s,
-                    %(region)s, %(farm_type)s, %(newsletter)s)
+                    %(region)s, %(farm_type)s, %(newsletter)s, TRUE)
             RETURNING id
             """,
             {
@@ -217,7 +233,8 @@ def complete_password_reset(conn: psycopg.Connection, user_id: int, password_has
     """Жаңа хешті сақтайды, барлық ашық сессияларды жабады және иесінің барлық сілтемелерін өшіреді."""
     with conn.transaction():
         conn.execute(
-            "UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1 WHERE id = %s",
+            "UPDATE users SET password_hash = %s, session_epoch = session_epoch + 1, email_verified = TRUE"
+            " WHERE id = %s",
             (password_hash, user_id),
         )
         conn.execute("UPDATE password_resets SET used_at = NOW() WHERE user_id = %s AND used_at IS NULL", (user_id,))
