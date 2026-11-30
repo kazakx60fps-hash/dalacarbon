@@ -450,9 +450,11 @@
     d.showModal();
     if (id === 'palette') resetPalette();
     if (id === 'parcel-modal') setTimeout(() => $('input[name="name"]', d).focus(), 60);
+    if (id === 'checkout') window.dcCheckout?.onOpen();
   }
   function closeDialog(d, after) {
     if (!d.open) { after?.(); return; }
+    if (d.dataset.lock) return; // мысалы, төлем өңделіп жатқанда
     if (!motionOn()) { d.close(); after?.(); return; }
     d.classList.add('is-closing');
     d.addEventListener('animationend', () => { d.classList.remove('is-closing'); d.close(); after?.(); }, { once: true });

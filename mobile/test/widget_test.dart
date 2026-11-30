@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dalacarbon_mobile/main.dart';
 import 'package:dalacarbon_mobile/screens/assistant_screen.dart';
+import 'package:dalacarbon_mobile/screens/checkout_screen.dart';
+import 'package:dalacarbon_mobile/util/card.dart';
 import 'package:dalacarbon_mobile/screens/login_screen.dart';
 import 'package:dalacarbon_mobile/screens/splash_screen.dart';
 import 'package:dalacarbon_mobile/util/format.dart';
@@ -47,6 +49,28 @@ void main() {
     expect(s.map((e) => e.text), ['Табыс: ', '\$1 530', ' жылына']);
     expect(s[1].style?.fontWeight, FontWeight.w800);
     expect(MiniMarkdown.spans('жабылмаған **белгі').single.text, 'жабылмаған белгі');
+  });
+
+  test('карта: Luhn, түрі, мерзімі, пішімі (сайттағы checkout.js-пен бірдей)', () {
+    expect(luhnOk('4242424242424242'), isTrue);
+    expect(luhnOk('4242424242424241'), isFalse);
+    expect(luhnOk('4242'), isFalse);
+    expect(cardBrand('4242'), 'visa');
+    expect(cardBrand('5555555555554444'), 'mastercard');
+    expect(cardBrand('2221000000000009'), 'mastercard');
+    expect(cardBrand('6200000000000005'), 'unionpay');
+    expect(cardBrand('3714'), '');
+    final now = DateTime(2026, 11, 30);
+    expect(expiryOk('11/26', now), isTrue); // ай соңына дейін жарамды
+    expect(expiryOk('10/26', now), isFalse);
+    expect(expiryOk('13/27', now), isFalse);
+    expect(expiryOk('04/45', now), isFalse); // 15 жылдан алыс
+    expect(groupCard('4242424242424242'), '4242 4242 4242 4242');
+    expect(tenge(17010), '17 010 ₸');
+    expect(const PayCard(number: '4242', holder: '', expiry: '', cvvLength: 0, brand: 'visa', colors: [], flipped: false)
+        .shownNumber, '4242 •••• •••• ••••');
+    expect(const PayCard(number: '', last4: '4242', holder: '', expiry: '', cvvLength: 0, brand: '', colors: [], flipped: false)
+        .shownNumber, '•••• •••• •••• 4242');
   });
 
   testWidgets('ИИ жауабы: тізім мен абзацтар', (tester) async {

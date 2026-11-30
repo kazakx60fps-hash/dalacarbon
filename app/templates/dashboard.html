@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dash3.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout.css') }}">
 {% if assistant_on %}<link rel="stylesheet" href="{{ url_for('static', filename='css/assistant.css') }}">{% endif %}
 <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/dash3-noscript.css') }}"></noscript>
 {% endblock %}
@@ -427,6 +428,20 @@
             <button type="submit" class="btn3 btn3--outline-ink">{{ icon("logout", 16) }}Аккаунттан шығу</button>
           </form>
         </article>
+        <article class="panel3 glass bill3" id="billing-panel" data-reveal>
+          <div class="bill3__head">
+            <span class="bill3__icon" aria-hidden="true">{{ icon("card", 20) }}</span>
+            <div><h2 class="panel3__title">Тариф және төлем</h2><p>Ағымдағы тариф: <strong data-bill-plan>{{ billing.current_plan }}</strong>{% if billing.current %} · <span data-bill-until>{{ billing.current.valid_until }} дейін</span>{% else %}<span data-bill-until></span>{% endif %}</p></div>
+            <button type="button" class="btn3 btn3--ink" data-open="checkout">{{ icon("card", 16) }}Тарифті жаңарту</button>
+          </div>
+          <ol class="bill3__history" data-bill-history>
+            {% for h in billing.history[:4] %}
+            <li><span>{{ icon("check", 15) }}</span><div><strong>{{ h.plan_name }} · {{ "{:,}".format(h.total).replace(",", " ") }} ₸</strong><small>{{ h.receipt_no }} · {{ h.card }}</small></div><time>{{ h.created_at[:10] }}</time></li>
+            {% else %}
+            <li class="bill3__empty">Төлемдер әлі жоқ</li>
+            {% endfor %}
+          </ol>
+        </article>
       </div>
     </section>
   </main>
@@ -455,6 +470,8 @@
   </form>
 </dialog>
 
+{% include "partials/_checkout.html" %}
+
 {# ── Іздеу палитрасы (Ctrl+K) ── #}
 <dialog class="modal3 modal3--top" id="palette" aria-label="Іздеу">
   <div class="palette glass">
@@ -467,6 +484,7 @@
       <li role="option" data-href="{{ url_for('main.report_csv') }}" tabindex="-1">{{ icon("download", 16) }}<span>Есепті жүктеу (CSV)</span><small>Әрекет</small></li>
       <li role="option" data-sat tabindex="-1">{{ icon("refresh", 16) }}<span>Спутник суретін жаңарту</span><small>Әрекет</small></li>
       <li role="option" data-open="drawer" tabindex="-1">{{ icon("clock", 16) }}<span>Белсенділік журналы</span><small>Әрекет</small></li>
+      <li role="option" data-open="checkout" tabindex="-1">{{ icon("card", 16) }}<span>Төлем және тариф</span><small>Әрекет</small></li>
       {% if assistant_on %}<li role="option" data-ai tabindex="-1">{{ icon("sparkle", 16) }}<span>ИИ көмекшіден сұрау</span><small>Әрекет</small></li>{% endif %}
     </ul>
     <p class="palette__empty" data-palette-empty hidden>Ештеңе табылмады</p>
@@ -522,5 +540,6 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/dash3.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/checkout.js') }}" defer></script>
 {% if assistant_on %}<script src="{{ url_for('static', filename='js/assistant.js') }}" defer></script>{% endif %}
 {% endblock %}

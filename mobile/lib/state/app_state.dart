@@ -17,6 +17,9 @@ class AppState extends ChangeNotifier {
   final List<Json> chat = [];
   bool get assistantOn => dash?['assistant'] == true;
 
+  /// Ағымдағы тариф атауы (сайттағы /dashboard жауабындағы data.billing).
+  String get currentPlan => ((data['billing'] as Json?)?['current_plan'] as String?) ?? 'Старт';
+
   Json get data => (dash?['data'] as Json?) ?? const {};
   Json get numbers => (dash?['numbers'] as Json?) ?? const {};
   List<Json> list(String key) => ((dash?[key] as List?) ?? const []).cast<Json>();
@@ -29,6 +32,13 @@ class AppState extends ChangeNotifier {
   Future<void> loadDashboard() async {
     dash = await Api.instance.dashboard();
     user = dash?['user'] as Json?;
+    notifyListeners();
+  }
+
+  /// Төлемнен кейін: «Тағы» мен Баптаулардағы ағымдағы тариф бірден жаңарады.
+  void setBilling(Json billing) {
+    final d = dash?['data'];
+    if (d is Map) d['billing'] = billing;
     notifyListeners();
   }
 

@@ -130,6 +130,16 @@ class Api {
   Future<Json> assistant(List<Json> messages) =>
       _send('POST', '/assistant', {'messages': messages}, const Duration(seconds: 90));
 
+  // ---- Тариф және төлем (ДЕМО: ақша алынбайды) ----
+  /// {plans, addons, periods, current, current_plan, history, demo}
+  Future<Json> billing() => _send('GET', '/billing');
+
+  /// Соманы сервер есептейді. body: {plan, period, addons: {soil: 2}, promo}
+  Future<Json> billingQuote(Json body) async => (await _send('POST', '/billing/quote', body))['quote'] as Json;
+
+  /// Карта нөмірі мен CVV ЖІБЕРІЛМЕЙДІ — тек card_brand және card_last4. Жауап: {receipt, billing}.
+  Future<Json> billingPay(Json body) => _send('POST', '/billing/pay', body);
+
   Future<String> reportCsv() async {
     final res = await _raw('GET', '/report.csv');
     if (res.statusCode != 200) throw ApiException('Есепті алу мүмкін болмады (${res.statusCode})', status: res.statusCode);

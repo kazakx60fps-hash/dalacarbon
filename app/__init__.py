@@ -25,6 +25,7 @@ from .google_auth import init_google  # noqa: E402
 from .main import bp as main_bp  # noqa: E402
 from .api import bp as api_bp  # noqa: E402
 from .assistant import bp as assistant_bp  # noqa: E402
+from .billing import bp as billing_bp  # noqa: E402
 from .security import add_security_headers, csrf_token  # noqa: E402
 
 _NDVI_RAMP = 6
@@ -117,6 +118,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(main_bp)
     app.register_blueprint(api_bp)  # мобильді қосымша: /api/v1
     app.register_blueprint(assistant_bp)  # ИИ көмекші: /dashboard/assistant
+    app.register_blueprint(billing_bp)  # тариф және төлем (демо): /dashboard/billing/*
     init_google(app)
     app.after_request(add_security_headers)
 

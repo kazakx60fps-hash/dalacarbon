@@ -16,6 +16,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from .assistant import AssistantError, chat
 from .auth import request_password_reset
+from .billing import BillingError, billing_context, pay, quote
 from .db import (
     DuplicateUserError,
     create_api_token,
@@ -268,6 +269,40 @@ def assistant():
         return jsonify(ok=True, **chat(g.api_user, history))
     except AssistantError as e:
         return _error(e.message, e.status)
+
+
+@bp.get("/billing")
+@token_required
+def billing():
+    """Тарифтер, ағымдағы жазылым, төлем тарихы (демо)."""
+    return jsonify(ok=True, **billing_context(g.api_user))
+
+
+@bp.post("/billing/quote")
+@token_required
+def billing_quote():
+    p = request.get_json(silent=True) or {}
+    try:
+        return jsonify(ok=True, quote=quote(str(p.get("plan", "")), str(p.get("period", "")),
+                                            p.get("addons") if isinstance(p.get("addons"), dict) else {},
+                                            p.get("promo")))
+    except BillingError as e:
+        return _error(e.message, e.status, errors=e.errors)
+
+
+@bp.post("/billing/pay")
+@token_required
+def billing_pay():
+    """Демо төлем. Денесінде карта нөмірі/CVV болмауы тиіс — тек card_brand және card_last4."""
+    p = request.get_json(silent=True)
+    if not isinstance(p, dict):
+        return _error("JSON керек", 400)
+    if p.get("card_number") or p.get("cvv"):
+        return _error("Карта нөмірі серверге жіберілмеуі тиіс", 400)
+    try:
+        return jsonify(ok=True, receipt=pay(g.api_user, p), billing=billing_context(g.api_user)), 201
+    except BillingError as e:
+        return _error(e.message, e.status, errors=e.errors)
 
 
 @bp.get("/report.csv")

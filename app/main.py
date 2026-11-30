@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, Response, abort, current_app, g, jsonify, render_template, request, url_for
 
 from .auth import login_required
+from .billing import billing_context
 from .demo_content import ACTIVITY, INBOX, NOTIFS
 from .db import delete_parcel, get_db, insert_parcel, list_parcels
 from .security import check_csrf
@@ -181,6 +182,7 @@ def dashboard_context(user: dict) -> dict:
     display_name = user["full_name"] or user["username"]
     events = _events(today)
     parcels = [_parcel_json(r) for r in list_parcels(get_db(), user["id"])]
+    billing = billing_context(user)
 
     data = {
         "today": today.isoformat(),
@@ -218,7 +220,8 @@ def dashboard_context(user: dict) -> dict:
         notifs=NOTIFS,
         activity=ACTIVITY,
         assistant_on=bool(current_app.config.get("GEMINI_API_KEY")),
-        data=data,
+        billing=billing,
+        data={**data, "billing": billing},
     )
 
 

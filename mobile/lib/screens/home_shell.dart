@@ -11,6 +11,7 @@ import '../widgets/scan_loading.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart';
 import 'assistant_screen.dart';
+import 'checkout_screen.dart';
 import 'more_screens.dart';
 import 'sheets.dart';
 import 'tabs/analytics_tab.dart';
@@ -83,6 +84,7 @@ class _HomeShellState extends State<HomeShell> {
         SearchItem(Icons.settings_outlined, 'Баптаулар', 'Бет', () => open(SettingsScreen(onLogout: logout))),
         SearchItem(Icons.add_rounded, 'Алқап қосу', 'Әрекет', addParcel),
         SearchItem(Icons.description_outlined, 'MRV есебі (CSV)', 'Әрекет', () => showReport(context)),
+        SearchItem(Icons.credit_card_rounded, 'Төлем және тариф', 'Әрекет', () => open(const CheckoutScreen())),
         SearchItem(Icons.notifications_none_rounded, 'Хабарламалар', 'Әрекет', () => showNotifications(context)),
         if (AppState.i.assistantOn) SearchItem(Icons.auto_awesome_rounded, 'ИИ көмекшіден сұрау', 'Әрекет', openAssistant),
       ];

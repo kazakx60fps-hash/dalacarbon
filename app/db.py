@@ -287,3 +287,38 @@ def init_db_command() -> None:
 def init_app(app) -> None:
     app.teardown_appcontext(close_db)
     app.cli.add_command(init_db_command)
+
+
+# ---------- Тариф төлемдері (демо) ----------
+
+_PAYMENT_COLUMNS = ("id, receipt_no, plan, period, items, subtotal_kzt, discount_kzt, total_kzt, promo, "
+                    "card_brand, card_last4, valid_until, created_at")
+
+
+def insert_payment(conn: psycopg.Connection, user_id: int, data: dict) -> dict:
+    return conn.execute(
+        f"""
+        INSERT INTO payments (user_id, receipt_no, plan, period, items, subtotal_kzt, discount_kzt, total_kzt,
+                              promo, card_brand, card_last4, valid_until)
+        VALUES (%(user_id)s, %(receipt_no)s, %(plan)s, %(period)s, %(items)s, %(subtotal_kzt)s, %(discount_kzt)s,
+                %(total_kzt)s, %(promo)s, %(card_brand)s, %(card_last4)s, %(valid_until)s)
+        RETURNING {_PAYMENT_COLUMNS}
+        """,
+        {**data, "user_id": user_id},
+    ).fetchone()
+
+
+def list_payments(conn: psycopg.Connection, user_id: int, limit: int = 10) -> list[dict]:
+    return conn.execute(
+        f"SELECT {_PAYMENT_COLUMNS} FROM payments WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",
+        (user_id, limit),
+    ).fetchall()
+
+
+def active_payment(conn: psycopg.Connection, user_id: int) -> dict | None:
+    """Әлі мерзімі өтпеген ең соңғы төлем (ағымдағы тариф)."""
+    return conn.execute(
+        f"""SELECT {_PAYMENT_COLUMNS} FROM payments
+            WHERE user_id = %s AND valid_until > NOW() ORDER BY valid_until DESC, id DESC LIMIT 1""",
+        (user_id,),
+    ).fetchone()

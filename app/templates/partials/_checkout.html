@@ -1,0 +1,133 @@
+{#- Тариф және төлем терезесі (ДЕМО). Баптаулардан («Тарифті жаңарту») және Ctrl+K іздеуінен ашылады.
+    Карта нөмірі мен CVV тек осы бетте тексеріледі — серверге тек карта түрі мен соңғы 4 саны кетеді. -#}
+{% from "partials/_icons.html" import icon %}
+<dialog class="modal3 co" id="checkout" aria-labelledby="co-title">
+  <div class="co__win">
+    <header class="co__bar">
+      <span class="co__brand"><img src="{{ url_for('static', filename='img/mark-cream.svg') }}" alt="" width="20" height="20">DalaCarbon <b>Pay</b></span>
+      <span class="co__secure">{{ icon("lock", 14) }}Карта деректері серверге жіберілмейді · ДЕМО режим</span>
+      <button type="button" class="icon-btn co__close" data-close aria-label="Жабу">{{ icon("x", 17) }}</button>
+    </header>
+
+    <div class="co__titles">
+      <h2 id="co-title" data-co-title>Тапсырысты рәсімдеу</h2>
+      <p data-co-sub>Тарифті таңдап, карта деректерін енгізіңіз</p>
+    </div>
+
+    <form class="co__grid" id="co-form" action="{{ url_for('billing.web_pay') }}" data-quote="{{ url_for('billing.web_quote') }}" novalidate autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      {# ── 1. Карта көрінісі ── #}
+      <section class="co__col co__stage" aria-label="Карта көрінісі">
+        <div class="co__paying"><small>Төлеуші</small><strong>{{ display_name }}</strong></div>
+        <div class="co-card" data-co-card data-skin="clay" aria-hidden="true">
+          <div class="co-card__inner">
+            <div class="co-card__face co-card__front">
+              <div class="co-card__top"><span class="co-card__chip"></span><span class="co-card__wave"></span><span class="co-card__brand" data-co-brand></span></div>
+              <div class="co-card__num" data-co-num>•••• •••• •••• ••••</div>
+              <div class="co-card__bottom">
+                <div><small>Карта иесі</small><span data-co-holder>АТЫ-ЖӨНІ</span></div>
+                <div><small>Мерзімі</small><span data-co-exp>АА/ЖЖ</span></div>
+              </div>
+              <img class="co-card__mark" src="{{ url_for('static', filename='img/mark-cream.svg') }}" alt="" width="26" height="26">
+            </div>
+            <div class="co-card__face co-card__back">
+              <span class="co-card__stripe"></span>
+              <div class="co-card__sign"><span></span><b data-co-cvv>•••</b></div>
+              <p>DalaCarbon AI · демо карта. Ақша алынбайды.</p>
+            </div>
+          </div>
+        </div>
+        <div class="co__swatches" role="radiogroup" aria-label="Карта түсі">
+          {% for skin, label in [("clay", "Дала қызылы"), ("steppe", "Дала жасылы"), ("gold", "Алтын"), ("night", "Түн")] %}
+          <button type="button" class="co__swatch co__swatch--{{ skin }}{% if loop.first %} is-active{% endif %}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}" data-skin="{{ skin }}" aria-label="{{ label }}" title="{{ label }}"></button>
+          {% endfor %}
+        </div>
+        <button type="button" class="co__flip" data-co-flip>{{ icon("refresh", 14) }}Картаны аудару</button>
+        <p class="co__hint">Сынақ картасы: <code>4242 4242 4242 4242</code>, кез келген болашақ мерзім, кез келген CVV.</p>
+      </section>
+
+      {# ── 2. Төлем деректері ── #}
+      <section class="co__col co__panel" aria-labelledby="co-pay-h">
+        <div class="co__panel-head"><h3 id="co-pay-h">Төлем деректері</h3><span class="co__pill">{{ icon("lock", 12) }}Қорғалған</span></div>
+        <label class="co-f"><span>Карта иесі</span><input name="holder" maxlength="60" placeholder="AIGERIM SEITOVA" autocomplete="off" aria-describedby="co-err-holder"><small class="co-f__err" id="co-err-holder" data-co-err="holder"></small></label>
+        <label class="co-f"><span>Карта нөмірі</span>
+          <span class="co-f__wrap"><input data-co-number inputmode="numeric" maxlength="23" placeholder="0000 0000 0000 0000" autocomplete="off" aria-describedby="co-err-card_number"><b class="co-f__brand" data-co-brand-tag></b></span>
+          <small class="co-f__err" id="co-err-card_number" data-co-err="card_number"></small></label>
+        <div class="co-f__row">
+          <label class="co-f"><span>Мерзімі</span><input data-co-exp-input inputmode="numeric" maxlength="5" placeholder="АА/ЖЖ" autocomplete="off" aria-describedby="co-err-exp"><small class="co-f__err" id="co-err-exp" data-co-err="exp"></small></label>
+          <label class="co-f"><span>CVV</span><input data-co-cvv-input inputmode="numeric" maxlength="3" placeholder="•••" autocomplete="off" type="password" aria-describedby="co-err-cvv"><small class="co-f__err" id="co-err-cvv" data-co-err="cvv"></small></label>
+        </div>
+        <label class="toggle3 co__toggle"><span>{{ icon("mail") }}<span><strong>Түбіртекті email-ге жіберу</strong><small>{{ user.email }}</small></span></span><input type="checkbox" name="email_receipt" checked><i aria-hidden="true"></i></label>
+        <p class="co__error" data-co-error role="alert" hidden></p>
+        <button type="submit" class="co__pay" data-co-pay disabled>{{ icon("lock", 16) }}<span data-co-pay-label>Төлеу</span><span class="co__pay-go" aria-hidden="true">{{ icon("arrow-ur", 15) }}</span></button>
+      </section>
+
+      {# ── 3. Тапсырыс ── #}
+      <section class="co__col co__panel co__order" aria-labelledby="co-order-h">
+        <div class="co__panel-head"><h3 id="co-order-h">Тапсырыс</h3><span class="co__pill co__pill--soft">Ағымдағы: <span data-bill-plan>{{ billing.current_plan }}</span></span></div>
+        <div class="co-plans" role="radiogroup" aria-label="Тариф">
+          {% for p in billing.plans if p.price > 0 %}
+          <label class="co-plan">
+            <input type="radio" name="plan" value="{{ p.key }}"{% if p.popular %} checked{% endif %}>
+            <span class="co-plan__body">
+              <span class="co-plan__top"><strong>{{ p.name }}</strong>{% if p.popular %}<em>Танымал</em>{% endif %}</span>
+              <span class="co-plan__price">{{ "{:,}".format(p.price).replace(",", " ") }} ₸<small>/ай</small></span>
+              <span class="co-plan__feat">{{ p.features[:2] | join(" · ") }}</span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="co-period" role="radiogroup" aria-label="Төлем кезеңі">
+          {% for per in billing.periods %}
+          <label><input type="radio" name="period" value="{{ per.key }}"{% if loop.first %} checked{% endif %}><span>{{ per.label }}{% if per.key == "year" %} <em>2 ай тегін</em>{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        <ul class="co-addons">
+          {% for a in billing.addons %}
+          <li>
+            <span><strong>{{ a.name }}</strong><small>{{ "{:,}".format(a.price).replace(",", " ") }} ₸ / {{ a.unit }}</small></span>
+            <span class="co-step" data-max="{{ a.max }}">
+              <button type="button" data-step="-1" aria-label="Азайту">−</button>
+              <input name="addon_{{ a.key }}" value="0" inputmode="numeric" aria-label="{{ a.name }} саны" readonly>
+              <button type="button" data-step="1" aria-label="Көбейту">+</button>
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="co-promo">
+          <span class="co-promo__in">{{ icon("tag", 15) }}<input name="promo" maxlength="20" placeholder="Промокод" autocomplete="off" aria-describedby="co-err-promo"></span>
+          <button type="button" class="co-promo__btn" data-co-promo>Қолдану</button>
+        </div>
+        <small class="co-f__err co-promo__err" id="co-err-promo" data-co-err="promo"></small>
+        <dl class="co-sum" data-co-sum aria-live="polite">
+          <div><dt>Аралық сома</dt><dd data-co-subtotal>—</dd></div>
+          <div data-co-discount-row hidden><dt>Жеңілдік <span data-co-promo-code></span></dt><dd data-co-discount>—</dd></div>
+          <div class="co-sum__total"><dt>Барлығы</dt><dd data-co-total>—</dd></div>
+        </dl>
+      </section>
+    </form>
+
+    {# ── Төлеу анимациясы және нәтиже ── #}
+    <section class="co__result" data-co-result hidden aria-live="polite">
+      <div class="co__result-card" data-co-result-card></div>
+      <div class="co__status">
+        <div class="co__progress" data-co-progress><i></i></div>
+        <span class="co__done-mark" aria-hidden="true">{{ icon("check", 26) }}</span>
+        <strong data-co-status>Төлем өңделуде…</strong>
+        <small data-co-status-sub>Банкпен қауіпсіз байланыс орнатылуда</small>
+      </div>
+      <dl class="co__receipt" data-co-receipt hidden></dl>
+      <div class="co__result-actions" data-co-actions hidden>
+        <button type="button" class="btn3 btn3--ink" data-close>Дайын</button>
+        <button type="button" class="btn3 btn3--outline-ink" data-co-again>Тағы төлеу</button>
+      </div>
+    </section>
+
+    <nav class="co__steps" aria-label="Қадамдар">
+      <span class="is-done">{{ icon("check", 13) }}Тариф</span><i></i>
+      <span class="is-active" data-co-step="pay">{{ icon("card", 13) }}Төлем</span><i></i>
+      <span data-co-step="done">{{ icon("check", 13) }}Дайын</span>
+    </nav>
+  </div>
+</dialog>

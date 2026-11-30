@@ -6,7 +6,9 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/format.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/fade_route.dart';
 import '../widgets/ui.dart';
+import 'checkout_screen.dart';
 import 'home_shell.dart';
 import 'sheets.dart';
 
@@ -31,7 +33,8 @@ class MoreTab extends StatelessWidget {
           (Icons.bolt_outlined, 'Белсенділік', 'Аккаунттағы соңғы оқиғалар', () => actions.open(const ActivityScreen()), 0),
           (Icons.description_outlined, 'MRV есебі', 'CSV мазмұны', () => showReport(context), 0),
           (Icons.search_rounded, 'Іздеу', 'Бетке өту немесе әрекет', actions.search, 0),
-          (Icons.settings_outlined, 'Баптаулар', 'Профиль, сервер, шығу', () => actions.open(SettingsScreen(onLogout: actions.logout)), 0),
+          (Icons.credit_card_rounded, 'Тариф және төлем', 'Ағымдағы: ${s.currentPlan}', () => actions.open(const CheckoutScreen()), 0),
+          (Icons.settings_outlined, 'Баптаулар', 'Профиль, тариф, сервер, шығу', () => actions.open(SettingsScreen(onLogout: actions.logout)), 0),
         ];
         return SafeArea(
           bottom: false,
@@ -390,6 +393,20 @@ class SettingsScreen extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 14),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            child: ListTile(
+              key: const Key('settings-billing'),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Dc.line)),
+              leading: const Icon(Icons.credit_card_rounded, color: Dc.green),
+              title: const Text('Тариф және төлем', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Тарифті жаңарту, төлемдер тарихы'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(fadeRoute(const CheckoutScreen(), ms: 350)),
+            ),
+          ),
+          const SizedBox(height: 10),
           Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),

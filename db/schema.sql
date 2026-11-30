@@ -82,3 +82,25 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens (user_id);
 
 COMMENT ON TABLE api_tokens IS 'Мобильді қосымшаның Bearer токендері (хеш, мерзімі, сессия дәуірі)';
+
+-- Тариф төлемдері (ДЕМО: нақты ақша алынбайды, төлем провайдері қосылмаған).
+-- Карта нөмірі мен CVV серверге ешқашан жіберілмейді және сақталмайды — тек карта түрі мен соңғы 4 саны.
+CREATE TABLE IF NOT EXISTS payments (
+    id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id      BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    receipt_no   VARCHAR(24) NOT NULL UNIQUE,
+    plan         VARCHAR(16) NOT NULL,
+    period       VARCHAR(8)  NOT NULL CHECK (period IN ('month', 'year')),
+    items        JSONB       NOT NULL,
+    subtotal_kzt INTEGER     NOT NULL CHECK (subtotal_kzt >= 0),
+    discount_kzt INTEGER     NOT NULL DEFAULT 0 CHECK (discount_kzt >= 0),
+    total_kzt    INTEGER     NOT NULL CHECK (total_kzt >= 0),
+    promo        VARCHAR(20),
+    card_brand   VARCHAR(12) NOT NULL,
+    card_last4   CHAR(4)     NOT NULL CHECK (card_last4 ~ '^[0-9]{4}$'),
+    valid_until  TIMESTAMPTZ NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at DESC);
+
+COMMENT ON TABLE payments IS 'Тариф төлемдері (демо). Карта нөмірі/CVV сақталмайды — тек түрі мен соңғы 4 саны';
