@@ -126,6 +126,7 @@
         <div>
           <h1>{{ greeting }}, {{ display_name }}</h1>
           <p>{{ today_label }} · <span data-todo>{{ unread_count + notifs | length }}</span> іс назарыңызды күтеді</p>
+          {% if billing.status.state == "trial" %}<button type="button" class="trial3{% if billing.status.days_left <= 7 %} trial3--soon{% endif %}" data-open="checkout">{{ icon("clock", 14) }}Тегін кезең: {{ billing.status.days_left }} күн қалды<b>Төлеу</b></button>{% endif %}
         </div>
         <div class="d3-head__actions">
           <button type="button" class="btn3 btn3--glass" data-open="drawer">{{ icon("clock", 16) }}Белсенділік журналы</button>
@@ -431,12 +432,12 @@
         <article class="panel3 glass bill3" id="billing-panel" data-reveal>
           <div class="bill3__head">
             <span class="bill3__icon" aria-hidden="true">{{ icon("card", 20) }}</span>
-            <div><h2 class="panel3__title">Тариф және төлем</h2><p>Ағымдағы тариф: <strong data-bill-plan>{{ billing.current_plan }}</strong>{% if billing.current %} · <span data-bill-until>{{ billing.current.valid_until }} дейін</span>{% else %}<span data-bill-until></span>{% endif %}</p></div>
-            <button type="button" class="btn3 btn3--ink" data-open="checkout">{{ icon("card", 16) }}Тарифті жаңарту</button>
+            <div><h2 class="panel3__title">Жазылым</h2><p><strong data-bill-status>{{ billing.status.label }}</strong>{% if billing.status.state == "trial" %} · {{ billing.status.until }} дейін{% endif %}</p></div>
+            <button type="button" class="btn3 btn3--ink" data-open="checkout">{{ icon("card", 16) }}{{ "Жазылымды ұзарту" if billing.status.state == "active" else "Жазылымды төлеу" }}</button>
           </div>
           <ol class="bill3__history" data-bill-history>
             {% for h in billing.history[:4] %}
-            <li><span>{{ icon("check", 15) }}</span><div><strong>{{ h.plan_name }} · {{ "{:,}".format(h.total).replace(",", " ") }} ₸</strong><small>{{ h.receipt_no }} · {{ h.card }}</small></div><time>{{ h.created_at[:10] }}</time></li>
+            <li><span>{{ icon("check", 15) }}</span><div><strong>{{ h.period_label }} · {{ "{:,}".format(h.total).replace(",", " ") }} ₸</strong><small>{{ h.receipt_no }} · {{ h.card }}</small></div><time>{{ h.created_at[:10] }}</time></li>
             {% else %}
             <li class="bill3__empty">Төлемдер әлі жоқ</li>
             {% endfor %}
@@ -484,7 +485,7 @@
       <li role="option" data-href="{{ url_for('main.report_csv') }}" tabindex="-1">{{ icon("download", 16) }}<span>Есепті жүктеу (CSV)</span><small>Әрекет</small></li>
       <li role="option" data-sat tabindex="-1">{{ icon("refresh", 16) }}<span>Спутник суретін жаңарту</span><small>Әрекет</small></li>
       <li role="option" data-open="drawer" tabindex="-1">{{ icon("clock", 16) }}<span>Белсенділік журналы</span><small>Әрекет</small></li>
-      <li role="option" data-open="checkout" tabindex="-1">{{ icon("card", 16) }}<span>Төлем және тариф</span><small>Әрекет</small></li>
+      <li role="option" data-open="checkout" tabindex="-1">{{ icon("card", 16) }}<span>Төлем және жазылым</span><small>Әрекет</small></li>
       {% if assistant_on %}<li role="option" data-ai tabindex="-1">{{ icon("sparkle", 16) }}<span>ИИ көмекшіден сұрау</span><small>Әрекет</small></li>{% endif %}
     </ul>
     <p class="palette__empty" data-palette-empty hidden>Ештеңе табылмады</p>

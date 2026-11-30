@@ -22,6 +22,7 @@ import requests
 from flask import Blueprint, current_app, g, has_request_context, jsonify, request
 
 from .auth import login_required
+from .billing import access_required
 from .db import get_db, list_parcels
 from .demo_content import INBOX, NOTIFS
 from .main import (
@@ -427,6 +428,7 @@ bp = Blueprint("assistant", __name__)
 
 @bp.post("/dashboard/assistant")
 @login_required
+@access_required
 def web_chat():
     check_csrf()
     try:

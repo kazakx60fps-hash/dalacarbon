@@ -1,4 +1,4 @@
-// Тариф және төлем (ДЕМО): сайттағы «шыны» төлем терезесінің телефондағы нұсқасы.
+// Жазылым төлемі (ДЕМО): 30 күн тегін, сосын ақылы. locked = тегін кезең біткен, қосымша жабық.
 // Карта нөмірі мен CVV телефоннан шықпайды — серверге тек карта түрі мен соңғы 4 саны жіберіледі.
 import 'dart:async';
 import 'dart:math' as math;
@@ -11,7 +11,10 @@ import '../api/api.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/card.dart';
+import '../widgets/fade_route.dart';
 import '../widgets/ui.dart';
+import 'home_shell.dart';
+import 'login_screen.dart';
 
 enum _Phase { form, processing, done }
 
@@ -24,7 +27,10 @@ const _skins = {
 const _paidSkin = [Color(0xFF6FD69B), Color(0xFF2F9963), Color(0xFF145C3C)];
 
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, this.locked = false});
+
+  /// Тегін кезең біткен: артқа шығу жоқ, тек төлеу немесе аккаунттан шығу.
+  final bool locked;
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -38,9 +44,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Timer? _debounce;
   int _seq = 0;
 
-  String _plan = 'pro';
   String _period = 'month';
-  final Map<String, int> _addons = {'soil': 0, 'verify': 0};
   String _appliedPromo = '';
 
   final _holder = TextEditingController();
@@ -90,7 +94,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  Json get _quoteBody => {'plan': _plan, 'period': _period, 'addons': _addons, 'promo': _appliedPromo};
+  Json get _quoteBody => {'period': _period, 'promo': _appliedPromo};
 
   Future<void> _requote() async {
     final seq = ++_seq;
@@ -199,20 +203,45 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _receipt = null;
       });
 
+  /// «Дайын»: жабық режимде — қосымшаның басты бетіне, әйтпесе артқа.
+  void _finish() {
+    if (widget.locked) {
+      Navigator.of(context).pushAndRemoveUntil(fadeRoute(const HomeShell()), (r) => false);
+    } else {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  Future<void> _logout() async {
+    await Api.instance.logout();
+    AppState.i.clear();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(fadeRoute(const LoginScreen()), (r) => false);
+  }
+
   // ---------------- UI ----------------
 
   @override
   Widget build(BuildContext context) {
     final b = _billing;
     return PopScope(
-      canPop: _phase != _Phase.processing, // өңделіп жатқанда шықпайды
+      canPop: !widget.locked && _phase != _Phase.processing, // өңделіп жатқанда / жабық режимде шықпайды
       child: Scaffold(
         backgroundColor: Dc.paper,
         appBar: AppBar(
           backgroundColor: Dc.paper,
           surfaceTintColor: Colors.transparent,
+          automaticallyImplyLeading: !widget.locked,
+          actions: [
+            if (widget.locked)
+              TextButton.icon(
+                onPressed: _logout,
+                icon: const Icon(Icons.logout_rounded, size: 18, color: Dc.danger),
+                label: const Text('Шығу', style: TextStyle(color: Dc.danger, fontWeight: FontWeight.w700)),
+              ),
+          ],
           title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Тариф және төлем', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            Text('Жазылым', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
             Row(children: [
               Icon(Icons.lock_rounded, size: 12, color: Dc.green2),
               SizedBox(width: 4),
@@ -236,13 +265,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _form(Json b) {
-    final current = b['current'] as Json?;
-    final plans = (b['plans'] as List).cast<Json>().where((p) => (p['price'] as num) > 0).toList();
-    final addons = (b['addons'] as List).cast<Json>();
+    final status = b['status'] as Json;
+    final periods = (b['periods'] as List).cast<Json>();
+    final features = ((b['product'] as Json)['features'] as List).cast<String>();
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
       children: [
-        _currentBanner(b['current_plan'] as String, current),
+        _statusBanner(status),
         const SizedBox(height: 16),
         Center(
           child: GestureDetector(
@@ -288,19 +317,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         // ── Тапсырыс ──
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const SectionTitle('Тапсырыс'),
+            const SectionTitle('DalaCarbon AI', sub: 'Толық қолжетімділік · сайт + мобильді қосымша'),
+            const SizedBox(height: 10),
+            for (final f in features)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  const Icon(Icons.check_circle_rounded, size: 18, color: Dc.green2),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(f, style: const TextStyle(fontSize: 13.5))),
+                ]),
+              ),
             const SizedBox(height: 12),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (var i = 0; i < plans.length; i++) ...[
+            Row(children: [
+              for (var i = 0; i < periods.length; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
-                Expanded(child: _planTile(plans[i])),
+                Expanded(child: _periodTile(periods[i])),
               ],
             ]),
+            if (status['state'] == 'trial') ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Dc.leaf.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                    'Тегін кезең ${status['until']} дейін. Қазір төлесеңіз, жазылым сол күннен кейін басталады — тегін күндер жоғалмайды.',
+                    style: const TextStyle(fontSize: 12.5, color: Dc.green, height: 1.35)),
+              ),
+            ],
             const SizedBox(height: 12),
-            _periodSwitch(),
-            const SizedBox(height: 6),
-            for (final a in addons) _addonRow(a),
-            const SizedBox(height: 10),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: TextField(
@@ -403,135 +448,71 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _currentBanner(String plan, Json? current) {
+  Widget _statusBanner(Json status) {
+    final expired = status['state'] == 'expired';
+    final title = switch (status['state']) {
+      'active' => 'Жазылым белсенді',
+      'trial' => 'Тегін кезең · ${status['days_left']} күн қалды',
+      _ => 'Тегін кезең аяқталды',
+    };
+    final sub = switch (status['state']) {
+      'active' => '${status['until']} дейін',
+      'trial' => '${status['until']} дейін тегін',
+      _ => 'Жалғастыру үшін жазылымды төлеңіз — деректеріңіз сақталған',
+    };
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF1E6A4C), Dc.green]),
+        gradient: LinearGradient(
+            colors: expired ? const [Color(0xFFD4553C), Color(0xFF9F3322)] : const [Color(0xFF1E6A4C), Dc.green]),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(children: [
-        const CircleAvatar(backgroundColor: Color(0x29FFFFFF), child: Icon(Icons.workspace_premium_rounded, color: Dc.goldHi)),
+        CircleAvatar(
+            backgroundColor: const Color(0x29FFFFFF),
+            child: Icon(expired ? Icons.lock_clock_rounded : Icons.workspace_premium_rounded, color: Dc.goldHi)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Ағымдағы тариф: $plan',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-            Text(current == null ? 'Тегін нұсқа' : '${current['valid_until']} дейін белсенді',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5)),
+            Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(sub, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12.5)),
           ]),
         ),
       ]),
     );
   }
 
-  Widget _planTile(Json p) {
-    final on = _plan == p['key'];
+  Widget _periodTile(Json p) {
+    final key = p['key'] as String;
+    final on = _period == key;
     return GestureDetector(
+      key: Key('co-period-$key'),
       onTap: () {
-        setState(() => _plan = p['key'] as String);
+        setState(() => _period = key);
         _requoteSoon();
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: on ? Colors.white : Dc.input,
+          color: on ? Dc.ink : Dc.input,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: on ? Dc.green2 : Dc.line, width: 1.6),
-          boxShadow: on ? [BoxShadow(color: Dc.green.withValues(alpha: 0.18), blurRadius: 16, offset: const Offset(0, 8))] : null,
+          boxShadow: on ? [BoxShadow(color: Dc.ink.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 8))] : null,
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(p['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
-            if (p['popular'] == true)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(color: Dc.gold, borderRadius: BorderRadius.circular(99)),
-                child: const Text('Танымал', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Dc.ink)),
-              ),
-          ]),
-          const SizedBox(height: 4),
-          Text.rich(TextSpan(children: [
-            TextSpan(text: tenge(p['price'] as num), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-            const TextSpan(text: ' /ай', style: TextStyle(fontSize: 11.5, color: Dc.muted)),
-          ])),
+        child: Column(children: [
+          Text(p['label'] as String,
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: on ? Colors.white70 : Dc.muted)),
           const SizedBox(height: 2),
-          Text(((p['features'] as List).take(2)).join(' · '),
-              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Dc.muted)),
+          Text(tenge(p['price'] as num),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: on ? Colors.white : Dc.ink)),
+          if (p['note'] != null)
+            Text(p['note'] as String,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? Dc.leaf : Dc.green2)),
         ]),
       ),
     );
   }
 
-  Widget _periodSwitch() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: Dc.input, borderRadius: BorderRadius.circular(99)),
-      child: Row(children: [
-        for (final p in const [('month', 'Ай сайын'), ('year', 'Жылына · 2 ай тегін')])
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() => _period = p.$1);
-                _requoteSoon();
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: _period == p.$1 ? Dc.ink : Colors.transparent,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(p.$2,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 12.5, color: _period == p.$1 ? Colors.white : Dc.muted)),
-              ),
-            ),
-          ),
-      ]),
-    );
-  }
-
-  Widget _addonRow(Json a) {
-    final key = a['key'] as String;
-    final qty = _addons[key] ?? 0;
-    final max = a['max'] as int;
-    void change(int d) {
-      setState(() => _addons[key] = (qty + d).clamp(0, max).toInt());
-      _requoteSoon();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-            Text('${tenge(a['price'] as num)} / ${a['unit']}', style: const TextStyle(fontSize: 12, color: Dc.muted)),
-          ]),
-        ),
-        Container(
-          decoration: BoxDecoration(color: Dc.input, borderRadius: BorderRadius.circular(99)),
-          child: Row(children: [
-            IconButton(
-                tooltip: 'Азайту',
-                visualDensity: VisualDensity.compact,
-                onPressed: qty > 0 ? () => change(-1) : null,
-                icon: const Icon(Icons.remove)),
-            SizedBox(width: 20, child: Text('$qty', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800))),
-            IconButton(
-                key: Key('co-add-$key'),
-                tooltip: 'Көбейту',
-                visualDensity: VisualDensity.compact,
-                onPressed: qty < max ? () => change(1) : null,
-                icon: const Icon(Icons.add)),
-          ]),
-        ),
-      ]),
-    );
-  }
 
   Widget _summary() {
     final q = _quote;
@@ -597,7 +578,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const CircleAvatar(backgroundColor: Color(0x1F2F7D55), child: Icon(Icons.check_rounded, color: Dc.green2)),
-            title: Text('${h['plan_name']} · ${tenge(h['total'] as num)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text('${h['period_label']} · ${tenge(h['total'] as num)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('${h['receipt_no']} · ${h['card']}', style: const TextStyle(fontSize: 12)),
             trailing: Text((h['created_at'] as String).substring(0, 10), style: const TextStyle(fontSize: 11.5, color: Dc.muted)),
           ),
@@ -676,7 +657,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ('Түбіртек', r['receipt_no']),
                         ('Сома', tenge(r['total'] as num)),
                         ('Карта', r['card']),
-                        ('Тариф', '${r['plan_name']} · ${r['valid_until']} дейін'),
+                        ('Жазылым', '${r['period_label']} · ${r['valid_until']} дейін'),
                       ])
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -692,10 +673,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   FilledButton(
                     key: const Key('co-done'),
                     style: FilledButton.styleFrom(backgroundColor: Dc.ink, shape: const StadiumBorder()),
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Дайын'),
+                    onPressed: _finish,
+                    child: Text(widget.locked ? 'Қосымшаға өту' : 'Дайын'),
                   ),
                   const SizedBox(width: 10),
+                  if (!widget.locked)
                   OutlinedButton(
                       onPressed: _again,
                       style: OutlinedButton.styleFrom(shape: const StadiumBorder()),

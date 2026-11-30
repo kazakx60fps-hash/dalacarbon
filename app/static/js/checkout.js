@@ -19,6 +19,9 @@
   const sum = $('[data-co-sum]', dlg);
   const result = $('[data-co-result]', dlg);
   const BRAND_LABEL = { visa: 'VISA', mastercard: 'Mastercard', unionpay: 'UnionPay' };
+  const locked = dlg.hasAttribute('data-locked'); // тегін кезең біткен: терезе жабылмайды
+  const titleEl = $('[data-co-title]', dlg), subEl = $('[data-co-sub]', dlg);
+  const initialTitle = titleEl.textContent, initialSub = subEl.textContent;
   const reduce = () => document.documentElement.classList.contains('no-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const money = (n) => Math.round(n).toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₸';
@@ -120,7 +123,7 @@
   function params(withPromo) {
     const fd = new FormData(form);
     const p = new URLSearchParams();
-    ['plan', 'period', 'addon_soil', 'addon_verify'].forEach((k) => p.set(k, fd.get(k) || ''));
+    p.set('period', fd.get('period') || '');
     if (withPromo) p.set('promo', withPromo);
     return p;
   }
@@ -160,7 +163,7 @@
     updatePay();
   }
   const requote = () => { clearTimeout(quoteTimer); quoteTimer = setTimeout(() => loadQuote(), 120); };
-  form.addEventListener('change', (e) => { if (e.target.matches('input[name="plan"], input[name="period"]')) requote(); });
+  form.addEventListener('change', (e) => { if (e.target.matches('input[name="period"]')) requote(); });
 
   /* Қосымша қызметтер саны */
   $$('.co-step', dlg).forEach((st) => {
@@ -244,8 +247,8 @@
     $('[data-co-actions]', dlg).hidden = true;
     result.hidden = false;
     dlg.classList.add('is-processing');
-    $('[data-co-title]', dlg).textContent = 'Төлемді қорғап жатырмыз';
-    $('[data-co-sub]', dlg).textContent = 'Бетті жаппаңыз — бұл бірнеше секунд алады';
+    titleEl.textContent = 'Төлемді қорғап жатырмыз';
+    subEl.textContent = 'Бетті жаппаңыз — бұл бірнеше секунд алады';
     if (!reduce()) {
       const to = clone.getBoundingClientRect();
       clone.animate([
@@ -292,8 +295,8 @@
     dlg.classList.remove('is-processing');
     dlg.classList.add('is-done');
     setStep('done');
-    $('[data-co-title]', dlg).textContent = 'Бәрі дайын!';
-    $('[data-co-sub]', dlg).textContent = `${r.plan_name} тарифі ${r.valid_until} дейін белсенді`;
+    titleEl.textContent = 'Бәрі дайын!';
+    subEl.textContent = `Жазылым ${r.valid_until} дейін белсенді`;
     $('[data-co-status]', dlg).textContent = 'Төлем сәтті өтті!';
     $('[data-co-status-sub]', dlg).textContent = 'Демо режим: ақша алынған жоқ';
     const rec = $('[data-co-receipt]', dlg);
@@ -319,8 +322,8 @@
   /* Баптаулардағы «Тариф және төлем» картасы */
   function updateSettings(b) {
     if (!b) return;
-    $$('[data-bill-plan]').forEach((el) => { el.textContent = b.current_plan; });
-    $$('[data-bill-until]').forEach((el) => { el.textContent = b.current ? ` · ${b.current.valid_until} дейін` : ''; });
+    $$('[data-bill-status]').forEach((el) => { el.textContent = b.status.label; });
+    $$('.trial3').forEach((el) => { el.hidden = true; });
     const list = $('[data-bill-history]');
     if (!list) return;
     const check = '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -328,7 +331,7 @@
       const li = document.createElement('li');
       const icon = document.createElement('span'); icon.innerHTML = check;
       const div = document.createElement('div');
-      const strong = document.createElement('strong'); strong.textContent = `${h.plan_name} · ${money(h.total)}`;
+      const strong = document.createElement('strong'); strong.textContent = `${h.period_label} · ${money(h.total)}`;
       const small = document.createElement('small'); small.textContent = `${h.receipt_no} · ${h.card}`;
       div.append(strong, small);
       const time = document.createElement('time'); time.textContent = h.created_at.slice(0, 10);
@@ -338,8 +341,8 @@
   }
 
   function resetTitles() {
-    $('[data-co-title]', dlg).textContent = 'Тапсырысты рәсімдеу';
-    $('[data-co-sub]', dlg).textContent = 'Тарифті таңдап, карта деректерін енгізіңіз';
+    titleEl.textContent = initialTitle;
+    subEl.textContent = initialSub;
   }
   function resetToForm() {
     dlg.classList.remove('is-processing', 'is-done');
@@ -358,6 +361,18 @@
     manualFlip = false;
     renderCard();
   });
+
+  /* Тегін кезең біткен: терезе бірден ашылады, Esc/фон арқылы жабылмайды, төлегеннен кейін — қосымшаға. */
+  if (locked) {
+    dlg.addEventListener('cancel', (e) => e.preventDefault());
+    // Chrome қолданушы әрекетінсіз Esc-ті бәрібір орындайды — терезені бірден қайта ашамыз.
+    dlg.addEventListener('close', () => { setTimeout(() => { if (!dlg.open) dlg.showModal(); }, 0); });
+    $('[data-co-finish]', dlg).addEventListener('click', () => { location.href = '/dashboard'; });
+    $('[data-co-again]', dlg).hidden = true;
+    dlg.showModal();
+    loadQuote();
+    setTimeout(() => holder.focus(), 80);
+  }
 
   window.dcCheckout = {
     onOpen() {

@@ -193,6 +193,35 @@
 .co__result-actions { display: flex; gap: 10px; animation: coIn .5s var(--ease) .3s backwards; }
 @keyframes coIn { from { opacity: 0; transform: translateY(10px); } }
 
+/* ── Жазылым: өнім, мүмкіндіктер, баға ── */
+.co-product { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, rgba(212, 85, 60, .12), rgba(215, 154, 43, .1)); }
+.co-product__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: linear-gradient(135deg, var(--clay-2), var(--clay-deep)); box-shadow: 0 10px 20px -10px rgba(120, 35, 18, .8); }
+.co-product strong { display: block; font-size: 15.5px; } .co-product small { font-size: 12px; color: var(--ink-2); }
+.co-features { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.co-features li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.co-features .ico { flex: none; color: var(--mint); }
+.co-period--price { border-radius: 18px; }
+.co-period--price span { display: grid; justify-items: center; gap: 1px; padding: 9px 8px; border-radius: 14px; }
+.co-period--price small { font-size: 11.5px; font-weight: 600; opacity: .8; }
+.co-period--price b { font-size: 16px; letter-spacing: -.01em; }
+.co-period--price em { font-size: 10.5px; }
+.co-note { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(47, 153, 99, .1); color: #1f6b45; font-size: 12.5px; line-height: 1.4; }
+.co-note .ico { flex: none; margin-top: 1px; }
+.co__pill--trial { color: var(--mint); background: rgba(47, 153, 99, .12); }
+.co__pill--active { color: var(--mint); background: rgba(47, 153, 99, .12); }
+.co__pill--expired { color: var(--clay-deep); background: rgba(212, 85, 60, .14); }
+.co__logout { margin: 0; }
+.co[data-locked]::backdrop { background: rgba(50, 18, 8, .18); }
+
+/* Шолу бетіндегі «Тегін кезең: N күн» белгісі */
+.trial3 { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; padding: 6px 6px 6px 12px; border-radius: 999px; border: 1px solid rgba(47, 153, 99, .3);
+  background: rgba(255, 255, 255, .6); color: #1f6b45; font: 600 12.5px Inter, sans-serif; cursor: pointer; transition: transform .35s var(--spring), background .2s; }
+.trial3:hover { transform: translateY(-1px); background: #fff; }
+.trial3 b { padding: 3px 10px; border-radius: 999px; background: var(--ink); color: var(--cream); font-size: 12px; }
+.trial3--soon { border-color: rgba(212, 85, 60, .4); color: var(--clay-deep); }
+.trial3[hidden] { display: none; }
+.paywall__noscript { position: fixed; inset: auto 0 20px; text-align: center; color: var(--cream); }
+
 /* ── Баптаулардағы «Тариф және төлем» ── */
 .bill3 { grid-column: 1 / -1; }
 .bill3__head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }

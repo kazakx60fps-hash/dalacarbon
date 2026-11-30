@@ -16,7 +16,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 from .assistant import AssistantError, chat
 from .auth import request_password_reset
-from .billing import BillingError, billing_context, pay, quote
+from .billing import BillingError, billing_context, pay, quote, subscription_status
 from .db import (
     DuplicateUserError,
     create_api_token,
@@ -93,6 +93,18 @@ def token_required(view):
             return _error("Кіру мерзімі өтті. Қайта кіріңіз.", 401)
         g.api_user = user
         g.api_token = token
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def access_required(view):
+    """Тегін кезең біткен және төлемеген болса — 402 (мобильді қосымша төлем экранын ашады)."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        status = subscription_status(g.api_user)
+        if status["state"] == "expired":
+            return _error("Тегін кезең аяқталды. Жалғастыру үшін жазылымды төлеңіз.", 402, subscription=status)
         return view(*args, **kwargs)
 
     return wrapped
@@ -209,11 +221,12 @@ def meta():
 @bp.get("/me")
 @token_required
 def me():
-    return jsonify(ok=True, user=_user_json(g.api_user))
+    return jsonify(ok=True, user=_user_json(g.api_user), subscription=subscription_status(g.api_user))
 
 
 @bp.get("/dashboard")
 @token_required
+@access_required
 def dashboard():
     ctx = dashboard_context(g.api_user)
     return jsonify(
@@ -231,11 +244,13 @@ def dashboard():
         practices=[{"key": k, "label": v} for k, v in PRACTICES],
         data=ctx["data"],
         assistant=bool(current_app.config.get("GEMINI_API_KEY")),
+        subscription=subscription_status(g.api_user),
     )
 
 
 @bp.get("/parcels")
 @token_required
+@access_required
 def parcels():
     rows = list_parcels(get_db(), g.api_user["id"])
     return jsonify(ok=True, parcels=[_parcel_json(r) for r in rows])
@@ -243,6 +258,7 @@ def parcels():
 
 @bp.post("/parcels")
 @token_required
+@access_required
 def add_parcel():
     parcel, errors = validate_parcel(_form())
     if errors:
@@ -253,6 +269,7 @@ def add_parcel():
 
 @bp.delete("/parcels/<int:parcel_id>")
 @token_required
+@access_required
 def remove_parcel(parcel_id: int):
     if not delete_parcel(get_db(), g.api_user["id"], parcel_id):
         return _error("Алқап табылмады", 404)
@@ -261,6 +278,7 @@ def remove_parcel(parcel_id: int):
 
 @bp.post("/assistant")
 @token_required
+@access_required
 def assistant():
     """ИИ көмекші. Денесі: {"messages": [{"role": "user"|"assistant", "text": "..."}]}."""
     payload = request.get_json(silent=True)
@@ -274,7 +292,7 @@ def assistant():
 @bp.get("/billing")
 @token_required
 def billing():
-    """Тарифтер, ағымдағы жазылым, төлем тарихы (демо)."""
+    """Баға, жазылым күйі (тегін кезең / белсенді / аяқталды), төлем тарихы (демо)."""
     return jsonify(ok=True, **billing_context(g.api_user))
 
 
@@ -283,9 +301,7 @@ def billing():
 def billing_quote():
     p = request.get_json(silent=True) or {}
     try:
-        return jsonify(ok=True, quote=quote(str(p.get("plan", "")), str(p.get("period", "")),
-                                            p.get("addons") if isinstance(p.get("addons"), dict) else {},
-                                            p.get("promo")))
+        return jsonify(ok=True, quote=quote(str(p.get("period", "")), p.get("promo")))
     except BillingError as e:
         return _error(e.message, e.status, errors=e.errors)
 
@@ -307,5 +323,6 @@ def billing_pay():
 
 @bp.get("/report.csv")
 @token_required
+@access_required
 def report():
     return csv_response(g.api_user)

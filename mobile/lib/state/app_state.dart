@@ -17,8 +17,11 @@ class AppState extends ChangeNotifier {
   final List<Json> chat = [];
   bool get assistantOn => dash?['assistant'] == true;
 
-  /// Ағымдағы тариф атауы (сайттағы /dashboard жауабындағы data.billing).
-  String get currentPlan => ((data['billing'] as Json?)?['current_plan'] as String?) ?? 'Старт';
+  /// Жазылым күйі: «Тегін кезең · 25 күн қалды» / «Жазылым белсенді · …» (/dashboard → subscription).
+  String get subscriptionLabel =>
+      ((data['billing'] as Json?)?['status'] as Json?)?['label'] as String? ??
+      (dash?['subscription'] as Json?)?['label'] as String? ??
+      'Жазылым';
 
   Json get data => (dash?['data'] as Json?) ?? const {};
   Json get numbers => (dash?['numbers'] as Json?) ?? const {};

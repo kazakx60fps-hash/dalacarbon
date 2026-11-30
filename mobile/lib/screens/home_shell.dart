@@ -50,6 +50,7 @@ class _HomeShellState extends State<HomeShell> {
       if (wait > Duration.zero) await Future<void>.delayed(wait);
     } on ApiException catch (e) {
       if (e.status == 401) return _expired(e.message);
+      if (e.status == 402) return _paywall(); // тегін кезең біткен — тек төлем экраны
       _error = e.message;
     }
     if (mounted) setState(() => _loading = false);
@@ -60,6 +61,11 @@ class _HomeShellState extends State<HomeShell> {
     AppState.i.clear();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(fadeRoute(LoginScreen(notice: message)), (r) => false);
+  }
+
+  void _paywall() {
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(fadeRoute(const CheckoutScreen(locked: true)), (r) => false);
   }
 
   Future<void> logout() async {
@@ -84,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
         SearchItem(Icons.settings_outlined, 'Баптаулар', 'Бет', () => open(SettingsScreen(onLogout: logout))),
         SearchItem(Icons.add_rounded, 'Алқап қосу', 'Әрекет', addParcel),
         SearchItem(Icons.description_outlined, 'MRV есебі (CSV)', 'Әрекет', () => showReport(context)),
-        SearchItem(Icons.credit_card_rounded, 'Төлем және тариф', 'Әрекет', () => open(const CheckoutScreen())),
+        SearchItem(Icons.credit_card_rounded, 'Төлем және жазылым', 'Әрекет', () => open(const CheckoutScreen())),
         SearchItem(Icons.notifications_none_rounded, 'Хабарламалар', 'Әрекет', () => showNotifications(context)),
         if (AppState.i.assistantOn) SearchItem(Icons.auto_awesome_rounded, 'ИИ көмекшіден сұрау', 'Әрекет', openAssistant),
       ];

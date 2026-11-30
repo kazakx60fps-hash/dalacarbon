@@ -33,8 +33,8 @@ class MoreTab extends StatelessWidget {
           (Icons.bolt_outlined, 'Белсенділік', 'Аккаунттағы соңғы оқиғалар', () => actions.open(const ActivityScreen()), 0),
           (Icons.description_outlined, 'MRV есебі', 'CSV мазмұны', () => showReport(context), 0),
           (Icons.search_rounded, 'Іздеу', 'Бетке өту немесе әрекет', actions.search, 0),
-          (Icons.credit_card_rounded, 'Тариф және төлем', 'Ағымдағы: ${s.currentPlan}', () => actions.open(const CheckoutScreen()), 0),
-          (Icons.settings_outlined, 'Баптаулар', 'Профиль, тариф, сервер, шығу', () => actions.open(SettingsScreen(onLogout: actions.logout)), 0),
+          (Icons.credit_card_rounded, 'Жазылым', s.subscriptionLabel, () => actions.open(const CheckoutScreen()), 0),
+          (Icons.settings_outlined, 'Баптаулар', 'Профиль, жазылым, сервер, шығу', () => actions.open(SettingsScreen(onLogout: actions.logout)), 0),
         ];
         return SafeArea(
           bottom: false,
@@ -400,8 +400,8 @@ class SettingsScreen extends StatelessWidget {
               key: const Key('settings-billing'),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Dc.line)),
               leading: const Icon(Icons.credit_card_rounded, color: Dc.green),
-              title: const Text('Тариф және төлем', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Тарифті жаңарту, төлемдер тарихы'),
+              title: const Text('Жазылым және төлем', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(AppState.i.subscriptionLabel),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(fadeRoute(const CheckoutScreen(), ms: 350)),
             ),

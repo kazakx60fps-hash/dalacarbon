@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, Response, abort, current_app, g, jsonify, render_template, request, url_for
 
 from .auth import login_required
-from .billing import billing_context
+from .billing import access_required, billing_context, has_access
 from .demo_content import ACTIVITY, INBOX, NOTIFS
 from .db import delete_parcel, get_db, insert_parcel, list_parcels
 from .security import check_csrf
@@ -228,11 +228,15 @@ def dashboard_context(user: dict) -> dict:
 @bp.get("/dashboard")
 @login_required
 def dashboard():
+    if not has_access(g.user):
+        # Тегін кезең біткен, төлем жоқ: қосымша жабық, тек төлем беті.
+        return render_template("paywall.html", checkout_locked=True, **dashboard_context(g.user))
     return render_template("dashboard.html", **dashboard_context(g.user))
 
 
 @bp.post("/dashboard/parcels")
 @login_required
+@access_required
 def add_parcel():
     check_csrf()
     parcel, errors = validate_parcel(request.form)
@@ -244,6 +248,7 @@ def add_parcel():
 
 @bp.post("/dashboard/parcels/<int:parcel_id>/delete")
 @login_required
+@access_required
 def remove_parcel(parcel_id: int):
     check_csrf()
     if not delete_parcel(get_db(), g.user["id"], parcel_id):
@@ -285,5 +290,6 @@ def csv_response(user: dict) -> Response:
 
 @bp.get("/dashboard/report.csv")
 @login_required
+@access_required
 def report_csv():
     return csv_response(g.user)

@@ -1,17 +1,27 @@
-{#- Тариф және төлем терезесі (ДЕМО). Баптаулардан («Тарифті жаңарту») және Ctrl+K іздеуінен ашылады.
+{#- Жазылым және төлем терезесі (ДЕМО). Баптаулардан және Ctrl+K іздеуінен ашылады; тегін кезең біткенде
+    paywall.html-де жабылмайтын (data-locked) күйде ашылады.
     Карта нөмірі мен CVV тек осы бетте тексеріледі — серверге тек карта түрі мен соңғы 4 саны кетеді. -#}
 {% from "partials/_icons.html" import icon %}
-<dialog class="modal3 co" id="checkout" aria-labelledby="co-title">
+<dialog class="modal3 co" id="checkout" aria-labelledby="co-title"{% if checkout_locked %} data-locked{% endif %}>
   <div class="co__win">
     <header class="co__bar">
       <span class="co__brand"><img src="{{ url_for('static', filename='img/mark-cream.svg') }}" alt="" width="20" height="20">DalaCarbon <b>Pay</b></span>
       <span class="co__secure">{{ icon("lock", 14) }}Карта деректері серверге жіберілмейді · ДЕМО режим</span>
+      {% if checkout_locked %}
+      <form method="post" action="{{ url_for('auth.logout') }}" class="co__logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn3 btn3--outline-ink btn3--sm">{{ icon("logout", 15) }}Шығу</button></form>
+      {% else %}
       <button type="button" class="icon-btn co__close" data-close aria-label="Жабу">{{ icon("x", 17) }}</button>
+      {% endif %}
     </header>
 
     <div class="co__titles">
-      <h2 id="co-title" data-co-title>Тапсырысты рәсімдеу</h2>
-      <p data-co-sub>Тарифті таңдап, карта деректерін енгізіңіз</p>
+      {% if checkout_locked %}
+      <h2 id="co-title" data-co-title>Тегін кезең аяқталды</h2>
+      <p data-co-sub>DalaCarbon AI-ды жалғастыру үшін жазылымды төлеңіз — деректеріңіз сақталған</p>
+      {% else %}
+      <h2 id="co-title" data-co-title>Жазылымды рәсімдеу</h2>
+      <p data-co-sub>Кезеңді таңдап, карта деректерін енгізіңіз</p>
+      {% endif %}
     </div>
 
     <form class="co__grid" id="co-form" action="{{ url_for('billing.web_pay') }}" data-quote="{{ url_for('billing.web_quote') }}" novalidate autocomplete="off">
@@ -63,38 +73,24 @@
         <button type="submit" class="co__pay" data-co-pay disabled>{{ icon("lock", 16) }}<span data-co-pay-label>Төлеу</span><span class="co__pay-go" aria-hidden="true">{{ icon("arrow-ur", 15) }}</span></button>
       </section>
 
-      {# ── 3. Тапсырыс ── #}
+      {# ── 3. Жазылым ── #}
       <section class="co__col co__panel co__order" aria-labelledby="co-order-h">
-        <div class="co__panel-head"><h3 id="co-order-h">Тапсырыс</h3><span class="co__pill co__pill--soft">Ағымдағы: <span data-bill-plan>{{ billing.current_plan }}</span></span></div>
-        <div class="co-plans" role="radiogroup" aria-label="Тариф">
-          {% for p in billing.plans if p.price > 0 %}
-          <label class="co-plan">
-            <input type="radio" name="plan" value="{{ p.key }}"{% if p.popular %} checked{% endif %}>
-            <span class="co-plan__body">
-              <span class="co-plan__top"><strong>{{ p.name }}</strong>{% if p.popular %}<em>Танымал</em>{% endif %}</span>
-              <span class="co-plan__price">{{ "{:,}".format(p.price).replace(",", " ") }} ₸<small>/ай</small></span>
-              <span class="co-plan__feat">{{ p.features[:2] | join(" · ") }}</span>
-            </span>
-          </label>
-          {% endfor %}
+        <div class="co__panel-head"><h3 id="co-order-h">Жазылым</h3><span class="co__pill co__pill--soft co__pill--{{ billing.status.state }}" data-bill-status>{{ billing.status.label }}</span></div>
+        <div class="co-product">
+          <span class="co-product__icon"><img src="{{ url_for('static', filename='img/mark-cream.svg') }}" alt="" width="26" height="26"></span>
+          <div><strong>{{ billing.product.name }}</strong><small>Толық қолжетімділік · сайт + мобильді қосымша</small></div>
         </div>
-        <div class="co-period" role="radiogroup" aria-label="Төлем кезеңі">
-          {% for per in billing.periods %}
-          <label><input type="radio" name="period" value="{{ per.key }}"{% if loop.first %} checked{% endif %}><span>{{ per.label }}{% if per.key == "year" %} <em>2 ай тегін</em>{% endif %}</span></label>
-          {% endfor %}
-        </div>
-        <ul class="co-addons">
-          {% for a in billing.addons %}
-          <li>
-            <span><strong>{{ a.name }}</strong><small>{{ "{:,}".format(a.price).replace(",", " ") }} ₸ / {{ a.unit }}</small></span>
-            <span class="co-step" data-max="{{ a.max }}">
-              <button type="button" data-step="-1" aria-label="Азайту">−</button>
-              <input name="addon_{{ a.key }}" value="0" inputmode="numeric" aria-label="{{ a.name }} саны" readonly>
-              <button type="button" data-step="1" aria-label="Көбейту">+</button>
-            </span>
-          </li>
-          {% endfor %}
+        <ul class="co-features">
+          {% for f in billing.product.features %}<li>{{ icon("check", 14) }}{{ f }}</li>{% endfor %}
         </ul>
+        <div class="co-period co-period--price" role="radiogroup" aria-label="Төлем кезеңі">
+          {% for per in billing.periods %}
+          <label><input type="radio" name="period" value="{{ per.key }}"{% if loop.first %} checked{% endif %}><span><small>{{ per.label }}</small><b>{{ "{:,}".format(per.price).replace(",", " ") }} ₸</b>{% if per.note %}<em>{{ per.note }}</em>{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        {% if billing.status.state == "trial" %}
+        <p class="co-note">{{ icon("clock", 14) }}Тегін кезең {{ billing.status.until }} дейін. Қазір төлесеңіз, жазылым сол күннен кейін басталады — тегін күндер жоғалмайды.</p>
+        {% endif %}
         <div class="co-promo">
           <span class="co-promo__in">{{ icon("tag", 15) }}<input name="promo" maxlength="20" placeholder="Промокод" autocomplete="off" aria-describedby="co-err-promo"></span>
           <button type="button" class="co-promo__btn" data-co-promo>Қолдану</button>
@@ -119,13 +115,13 @@
       </div>
       <dl class="co__receipt" data-co-receipt hidden></dl>
       <div class="co__result-actions" data-co-actions hidden>
-        <button type="button" class="btn3 btn3--ink" data-close>Дайын</button>
+        <button type="button" class="btn3 btn3--ink" data-close data-co-finish>{{ "Қосымшаға өту" if checkout_locked else "Дайын" }}</button>
         <button type="button" class="btn3 btn3--outline-ink" data-co-again>Тағы төлеу</button>
       </div>
     </section>
 
     <nav class="co__steps" aria-label="Қадамдар">
-      <span class="is-done">{{ icon("check", 13) }}Тариф</span><i></i>
+      <span class="is-done">{{ icon("check", 13) }}Тегін кезең</span><i></i>
       <span class="is-active" data-co-step="pay">{{ icon("card", 13) }}Төлем</span><i></i>
       <span data-co-step="done">{{ icon("check", 13) }}Дайын</span>
     </nav>
