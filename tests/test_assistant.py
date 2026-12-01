@@ -1,7 +1,6 @@
 """ИИ көмекші: агент циклі (құралдар), қателер, сайт пен API маршруттары. Gemini жалған жауаппен алмастырылады."""
 
 import json
-import re
 
 import pytest
 
@@ -183,38 +182,3 @@ def test_disabled_without_key_and_requires_login(app, client):
     res = client.post("/api/v1/assistant", json={"messages": [{"role": "user", "text": "x"}]}, headers=headers)
     assert res.status_code == 503 and "GEMINI_API_KEY жоқ" in res.get_json()["error"]
     assert client.get("/api/v1/dashboard", headers=headers).get_json()["assistant"] is False
-
-
-def _csrf(html):
-    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
-
-
-def _web_login(client):
-    client.post("/register", data={**USER, "csrf_token": _csrf(client.get("/register").get_data(as_text=True))})
-    client.post("/login", data={"csrf_token": _csrf(client.get("/login").get_data(as_text=True)),
-                                "login": USER["username"], "password": USER["password"]})
-    html = client.get("/dashboard").get_data(as_text=True)
-    return html, _csrf(html)
-
-
-def test_website_chat_uses_session_and_csrf(ai_app, gemini):
-    client = ai_app.test_client()
-    html, csrf = _web_login(client)
-    assert 'id="ai-fab"' in html and "js/assistant.js" in html and "css/assistant.css" in html
-
-    msgs = json.dumps([{"role": "user", "text": "Бүгін не бар?"}])
-    assert client.post("/dashboard/assistant", data={"messages": msgs}).status_code == 400  # CSRF жоқ
-
-    gemini["queue"] = [call_reply("get_schedule"), text_reply("Бүгін 2 жұмыс бар.")]
-    res = client.post("/dashboard/assistant", data={"messages": msgs, "csrf_token": csrf})
-    assert res.status_code == 200 and res.get_json() == {"ok": True, "reply": "Бүгін 2 жұмыс бар.",
-                                                         "tools": ["get_schedule"]}
-
-    res = client.post("/dashboard/assistant", data={"messages": "not json", "csrf_token": csrf})
-    assert res.status_code == 422
-
-
-def test_website_hides_assistant_without_key(app):
-    client = app.test_client()
-    html, _ = _web_login(client)
-    assert 'id="ai-fab"' not in html and "js/assistant.js" not in html

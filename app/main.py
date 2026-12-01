@@ -1,4 +1,4 @@
-"""Жүйеге кіргеннен кейінгі басқару тақтасы: беттің деректері, алқаптар және CSV есеп."""
+"""Басқару тақтасының деректері, алқап JSON-ы және CSV есеп (API, PyQt және мобильді қосымша ортақ)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,13 @@ import csv
 import io
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, Response, abort, current_app, g, jsonify, render_template, request, url_for
+from flask import Response, current_app, url_for
 
-from .auth import login_required
-from .billing import access_required, billing_context, has_access
+from .billing import billing_context
 from .demo_content import ACTIVITY, INBOX, NOTIFS
-from .db import delete_parcel, get_db, insert_parcel, list_parcels
-from .security import check_csrf
-from .validators import CROPS, FARM_TYPES, PRACTICES, REGIONS, label_for, validate_parcel
+from .db import get_db, list_parcels
+from .validators import CROPS, FARM_TYPES, PRACTICES, REGIONS, label_for
 
-bp = Blueprint("main", __name__)
 
 # Жоба құжатындағы базалық пилоттық сценарий (демо деректер):
 # 5 000 га, 0,75 т CO₂e/га/жыл, 15% буферлік пул, $16/т, фермерге 75%.
@@ -175,7 +172,7 @@ def _parcel_json(row: dict) -> dict:
 
 
 def dashboard_context(user: dict) -> dict:
-    """Басқару тақтасының барлық деректері — сайттың шаблоны да, мобильді API да осыны қолданады."""
+    """Басқару тақтасының барлық деректері — PyQt және мобильді қосымша /api/v1/dashboard арқылы алады."""
     now = datetime.now()
     today = now.date()
     monday = today - timedelta(days=today.weekday())
@@ -225,37 +222,6 @@ def dashboard_context(user: dict) -> dict:
     )
 
 
-@bp.get("/dashboard")
-@login_required
-def dashboard():
-    if not has_access(g.user):
-        # Тегін кезең біткен, төлем жоқ: қосымша жабық, тек төлем беті.
-        return render_template("paywall.html", checkout_locked=True, **dashboard_context(g.user))
-    return render_template("dashboard.html", **dashboard_context(g.user))
-
-
-@bp.post("/dashboard/parcels")
-@login_required
-@access_required
-def add_parcel():
-    check_csrf()
-    parcel, errors = validate_parcel(request.form)
-    if errors:
-        return jsonify(ok=False, errors=errors), 422
-    row = insert_parcel(get_db(), g.user["id"], parcel)
-    return jsonify(ok=True, parcel=_parcel_json(row)), 201
-
-
-@bp.post("/dashboard/parcels/<int:parcel_id>/delete")
-@login_required
-@access_required
-def remove_parcel(parcel_id: int):
-    check_csrf()
-    if not delete_parcel(get_db(), g.user["id"], parcel_id):
-        abort(404)
-    return jsonify(ok=True)
-
-
 def build_report_csv(user: dict) -> tuple[str, str]:
     """(файл атауы, мәтін). Excel дұрыс ашуы үшін UTF-8 BOM және «;» бөлгіші."""
     today = date.today()
@@ -286,10 +252,3 @@ def csv_response(user: dict) -> Response:
     filename, text = build_report_csv(user)
     return Response(text, mimetype="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
-
-
-@bp.get("/dashboard/report.csv")
-@login_required
-@access_required
-def report_csv():
-    return csv_response(g.user)

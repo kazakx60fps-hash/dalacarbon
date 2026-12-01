@@ -1,9 +1,9 @@
 """Қосымшаға жазылым (ДЕМО режим): тіркелгеннен кейін 30 күн тегін, сосын ақылы.
 
 - Тегін кезең users.created_at-тан басталады. Ол біткенде және төлем болмаса — қосымша жабылады:
-  сайтта тек төлем беті, API-да 402 (мобильді қосымша төлем экранын көрсетеді).
+  API 402 қайтарады — компьютер мен мобильді қосымша жабылмайтын төлем терезесін көрсетеді.
 - Нақты ақша алынбайды: төлем провайдері (Kaspi Pay, CloudPayments, Stripe т.б.) әлі қосылмаған.
-- Карта нөмірі мен CVV тек браузерде/телефонда тексеріледі (Luhn, мерзім) және серверге
+- Карта нөмірі мен CVV тек қосымшада (компьютер/телефон) тексеріледі (Luhn, мерзім) және серверге
   ЖІБЕРІЛМЕЙДІ — сервер тек карта түрі мен соңғы 4 санын алады. Соманы әрқашан сервер есептейді.
 """
 
@@ -13,15 +13,12 @@ import math
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from functools import wraps
 
-from flask import Blueprint, current_app, g, jsonify, redirect, request, url_for
+from flask import current_app
 from psycopg.types.json import Jsonb
 
-from .auth import login_required
 from .db import active_payment, get_db, insert_payment, list_payments
 from .mailer import send_mail
-from .security import check_csrf
 
 TRIAL_DAYS = 30
 
@@ -32,7 +29,7 @@ PRODUCT = {
         "Барлық алқаптар мен MRV есебі",
         "Sentinel-2 және MODIS NDVI картасы",
         "ИИ көмекші",
-        "Сайт пен мобильді қосымша",
+        "Компьютер және мобильді қосымша",
     ],
 }
 PERIODS = {
@@ -45,7 +42,6 @@ PROMO_CODES = {"DALA10": 0.10, "FERMER20": 0.20}
 
 CARD_BRANDS = {"visa": "Visa", "mastercard": "Mastercard", "unionpay": "UnionPay"}
 
-bp = Blueprint("billing", __name__)
 
 
 class BillingError(Exception):
@@ -87,24 +83,6 @@ def subscription_status(user: dict, current=_LOOKUP, now: datetime | None = None
     }[state]
     return {"state": state, "until": until.date().isoformat(), "days_left": days_left,
             "trial_ends": t_end.date().isoformat(), "label": label}
-
-
-def has_access(user: dict) -> bool:
-    return subscription_status(user)["state"] != "expired"
-
-
-def access_required(view):
-    """Сайттағы әрекеттер (алқап, есеп, ИИ): тегін кезең біткен және төлемеген болса — 402."""
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if not has_access(g.user):
-            if request.method == "GET" and not request.accept_mimetypes.accept_json:
-                return redirect(url_for("main.dashboard"))
-            return jsonify(ok=False, error="Тегін кезең аяқталды. Жалғастыру үшін жазылымды төлеңіз.",
-                           subscription=subscription_status(g.user)), 402
-        return view(*args, **kwargs)
-
-    return wrapped
 
 
 # ---------- Есеп және төлем ----------
@@ -218,31 +196,3 @@ def billing_context(user: dict) -> dict:
         "history": [payment_json(r) for r in list_payments(conn, user["id"])],
         "demo": True,
     }
-
-
-# ---------- Сайт (сессия + CSRF) ----------
-
-@bp.get("/dashboard/billing/quote")
-@login_required
-def web_quote():
-    try:
-        return jsonify(ok=True, quote=quote(request.args.get("period", ""), request.args.get("promo")))
-    except BillingError as e:
-        return jsonify(ok=False, error=e.message, errors=e.errors), e.status
-
-
-@bp.post("/dashboard/billing/pay")
-@login_required
-def web_pay():
-    check_csrf()
-    f = request.form
-    if f.get("card_number") or f.get("cvv"):
-        # Қорғаныс: карта нөмірі мен CVV ешқашан серверге келмеуі тиіс.
-        return jsonify(ok=False, error="Карта нөмірі серверге жіберілмеуі тиіс"), 400
-    payload = {k: f.get(k, "") for k in ("period", "promo", "holder", "card_brand", "card_last4", "email_receipt")}
-    if f.get("expected_total"):
-        payload["expected_total"] = f["expected_total"]
-    try:
-        return jsonify(ok=True, receipt=pay(g.user, payload), billing=billing_context(g.user)), 201
-    except BillingError as e:
-        return jsonify(ok=False, error=e.message, errors=e.errors), e.status

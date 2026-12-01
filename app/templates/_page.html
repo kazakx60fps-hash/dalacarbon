@@ -1,0 +1,21 @@
+{#- Серверде қалған шағын веб-беттердің ортақ қаңқасы (құпиясөзді қалпына келтіру, қате, Google хабары).
+    Дизайн — PyQt қосымшасының кіру беті: қою жасыл фон, кесілген бұрышты шыны карта, алтын батырма. -#}
+<!doctype html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}DalaCarbon AI{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/mark-color.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='page.css') }}">
+</head>
+<body>
+  <main class="page">
+    <p class="brand">DalaCarbon <b>AI</b></p>
+    <section class="card">
+      {% block card %}{% endblock %}
+    </section>
+  </main>
+</body>
+</html>

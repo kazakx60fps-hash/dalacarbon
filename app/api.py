@@ -34,11 +34,14 @@ from .db import (
     find_taken_fields,
     find_user_by_login,
     get_db,
+    get_user,
+    insert_google_user,
     insert_parcel,
     insert_user,
     list_parcels,
     update_password_hash,
 )
+from .google_auth import GoogleCodeError, pending_token, read_code, read_pending
 from .main import _parcel_json, csv_response, dashboard_context
 from .security import hash_password, needs_rehash, verify_dummy, verify_password, wait_message
 from .validators import (
@@ -48,6 +51,8 @@ from .validators import (
     PRACTICES,
     REGIONS,
     label_for,
+    suggest_username,
+    validate_google_profile,
     validate_login,
     validate_parcel,
     validate_registration,
@@ -222,6 +227,50 @@ def forgot():
     request_password_reset(email)
     # Email тіркелген бе, жоқ па — жауап бірдей.
     return jsonify(ok=True, message="Егер бұл email тіркелген болса, оған сілтеме жіберілді."), 202
+
+
+@bp.post("/auth/google/exchange")
+def google_exchange():
+    """Жұмыс үстелі қосымшасы: Google-дан келген бір реттік кодты (+ PKCE verifier) токенге айырбастау."""
+    p = request.get_json(silent=True) or {}
+    try:
+        data = read_code(str(p.get("code", "")), str(p.get("verifier", "")))
+    except GoogleCodeError as e:
+        return _error(e.message, e.status)
+    if "uid" in data:
+        user = get_user(get_db(), int(data["uid"]))
+        if user is None:
+            return _error("Аккаунт табылмады", 404)
+        return jsonify(ok=True, token=_issue_token(user), user=_user_json(user))
+    pend = data.get("pending") or {}
+    return jsonify(ok=True, pending_token=pending_token(pend), email=pend.get("email", ""),
+                   name=pend.get("name", ""), suggested_username=suggest_username(pend.get("email", "")))
+
+
+@bp.post("/auth/google/complete")
+def google_complete():
+    """Google арқылы бірінші рет кірген адам: логин, облыс, шаруашылық түрі → аккаунт + токен."""
+    form = _form()
+    try:
+        pend = read_pending(form.get("pending_token", ""))
+    except GoogleCodeError as e:
+        return _error(e.message, e.status)
+    data, errors = validate_google_profile(form)
+    conn = get_db()
+    if not errors and "username" in find_taken_fields(conn, pend["email"], data["username"]):
+        errors["username"] = MESSAGES["username_taken"]
+    if errors:
+        return _error("Белгіленген өрістерді тексеріңіз", 422, errors=errors)
+    try:
+        user_id = insert_google_user(conn, email=pend["email"], username=data["username"],
+                                     full_name=data["full_name"], google_sub=pend["sub"], region=data["region"],
+                                     farm_type=data["farm_type"], newsletter=data["newsletter"])
+    except DuplicateUserError as exc:
+        if "username" in exc.fields:
+            return _error("Белгіленген өрістерді тексеріңіз", 422, errors={"username": MESSAGES["username_taken"]})
+        return _error("Бұл Google аккаунты немесе email бұрыннан тіркелген. Қайта кіріңіз.", 409)
+    user = get_user(conn, user_id)
+    return jsonify(ok=True, token=_issue_token(user), user=_user_json(user)), 201
 
 
 @bp.post("/auth/logout")

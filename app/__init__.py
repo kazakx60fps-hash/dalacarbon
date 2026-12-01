@@ -1,4 +1,8 @@
-"""DalaCarbon AI — Flask қосымшасы."""
+"""DalaCarbon AI — Flask сервері: JSON API (/api/v1) PyQt және мобильді қосымша үшін.
+
+Сайт беттері жоқ: интерфейс — desktop/ (PyQt6) және mobile/ (Flutter). Браузерде тек хаттағы
+құпиясөзді қалпына келтіру беті (/reset/<token>) және Google кіру беттері ашылады.
+"""
 
 from __future__ import annotations
 
@@ -22,60 +26,8 @@ from datetime import timedelta  # noqa: E402
 
 from .auth import bp as auth_bp  # noqa: E402
 from .google_auth import init_google  # noqa: E402
-from .main import bp as main_bp  # noqa: E402
 from .api import bp as api_bp  # noqa: E402
-from .assistant import bp as assistant_bp  # noqa: E402
-from .billing import bp as billing_bp  # noqa: E402
 from .security import add_security_headers, csrf_token  # noqa: E402
-
-_NDVI_RAMP = 6
-
-
-def _parcel_cells() -> list[int]:
-    """Фондағы NDVI алқап тақтасының 6×6 ұяшық түстері (0 — жалаңаш топырақ, 5 — қалың өсімдік)."""
-    cells = []
-    for r in range(6):
-        for c in range(6):
-            base = 0.8 if c < 3 else (0.15 if r > 3 else 0.5)
-            noise = ((c * 37 + r * 61) % 7) / 7 * 0.3 - 0.15
-            value = min(max(base + noise, 0.0), 0.999)
-            cells.append(int(value * _NDVI_RAMP))
-    return cells
-
-
-def _qr_path(n: int = 25) -> str:
-    """Безендіру үшін QR-код суреті (SVG path). Сканерленбейді — тек дизайн элементі."""
-
-    def finder(r: int, c: int, r0: int, c0: int):
-        i, j = r - r0, c - c0
-        if not (-1 <= i <= 7 and -1 <= j <= 7):
-            return None
-        if not (0 <= i <= 6 and 0 <= j <= 6):
-            return False
-        return i in (0, 6) or j in (0, 6) or (2 <= i <= 4 and 2 <= j <= 4)
-
-    parts = []
-    for r in range(n):
-        for c in range(n):
-            f = finder(r, c, 0, 0)
-            if f is None:
-                f = finder(r, c, 0, n - 7)
-            if f is None:
-                f = finder(r, c, n - 7, 0)
-            if f is not None:
-                dark = f
-            elif 9 <= r <= 15 and 9 <= c <= 15:
-                dark = False  # ортасында логотип
-            elif r == 6:
-                dark = c % 2 == 0
-            elif c == 6:
-                dark = r % 2 == 0
-            else:
-                dark = (r * 131 + c * 71 + r * c * 7) % 11 < 5
-            if dark:
-                parts.append(f"M{c} {r}h1v1h-1z")
-    return "".join(parts)
-
 
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
@@ -123,10 +75,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     db.init_app(app)
     app.register_blueprint(auth_bp)
-    app.register_blueprint(main_bp)
     app.register_blueprint(api_bp)  # мобильді қосымша: /api/v1
-    app.register_blueprint(assistant_bp)  # ИИ көмекші: /dashboard/assistant
-    app.register_blueprint(billing_bp)  # тариф және төлем (демо): /dashboard/billing/*
     init_google(app)
     app.after_request(add_security_headers)
 
@@ -139,12 +88,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             except OSError:
                 pass
 
-    app.jinja_env.globals.update(
-        csrf_token=csrf_token,
-        parcel_cells=_parcel_cells(),
-        qr_path=_qr_path(),
-        google_enabled=app.config["GOOGLE_ENABLED"],
-    )
+    app.jinja_env.globals.update(csrf_token=csrf_token)
     _register_error_pages(app)
 
     @app.get("/favicon.ico")

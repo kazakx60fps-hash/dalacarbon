@@ -16,10 +16,8 @@ import logging
 from datetime import date, datetime
 
 import requests
-from flask import Blueprint, current_app, g, has_request_context, jsonify, request
+from flask import current_app, has_request_context
 
-from .auth import login_required
-from .billing import access_required
 from .db import get_db, list_parcels
 from .demo_content import INBOX, NOTIFS
 from .main import (
@@ -32,7 +30,7 @@ from .main import (
     _parcel_json,
     _pilot_numbers,
 )
-from .security import check_csrf, get_limiter
+from .security import get_limiter
 from .validators import FARM_TYPES, REGIONS, label_for
 
 log = logging.getLogger(__name__)
@@ -390,23 +388,3 @@ def chat(user: dict, history) -> dict:
         contents.append({"role": "user", "parts": responses})
 
     raise AssistantError("Сұрақ тым күрделі болды. Оны бөліп сұрап көріңіз.", 502)
-
-
-# ---------- Сайттағы чат (сессия + CSRF) ----------
-
-bp = Blueprint("assistant", __name__)
-
-
-@bp.post("/dashboard/assistant")
-@login_required
-@access_required
-def web_chat():
-    check_csrf()
-    try:
-        history = json.loads(request.form.get("messages", ""))
-    except ValueError:
-        history = None
-    try:
-        return jsonify(ok=True, **chat(g.user, history))
-    except AssistantError as e:
-        return jsonify(ok=False, error=e.message), e.status

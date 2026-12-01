@@ -1,6 +1,5 @@
 """Қосымшаға жазылым (демо): 30 күн тегін, сосын ақылы; мерзім біткенде қосымша жабылады."""
 
-import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -112,48 +111,5 @@ def test_expired_trial_locks_api_until_payment(client, token, expire):
 def test_billing_requires_login(client):
     assert client.get("/api/v1/billing").status_code == 401
     assert client.post("/api/v1/billing/pay", json=PAY).status_code == 401
-    assert client.get("/dashboard/billing/quote?period=month").status_code in (302, 401)
-
-
-def _csrf(html):
-    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
-
-
-@pytest.fixture()
-def web(client):
-    client.post("/register", data={**USER, "csrf_token": _csrf(client.get("/register").get_data(as_text=True))})
-    client.post("/login", data={"csrf_token": _csrf(client.get("/login").get_data(as_text=True)),
-                                "login": USER["username"], "password": USER["password"]})
-    return client
-
-
-def test_website_trial_entry_points(web):
-    html = web.get("/dashboard").get_data(as_text=True)
-    assert 'id="checkout"' in html and "data-locked" not in html
-    assert 'data-open="checkout"' in html                                   # Баптаулардан
-    assert re.search(r'role="option"[^>]*data-open="checkout"', html)       # Ctrl+K іздеуінен
-    assert "Тегін кезең: 30 күн қалды" in html                               # Шолудағы белгі
-    data = json.loads(re.search(r'id="dash-data">(.*?)</script>', html, re.S).group(1))
-    assert data["billing"]["status"]["state"] == "trial"
-
-
-def test_website_locks_after_trial_and_unlocks_after_payment(web, expire):
-    expire()
-    html = web.get("/dashboard").get_data(as_text=True)
-    assert "data-locked" in html and "Тегін кезең аяқталды" in html
-    assert 'class="d3-nav"' not in html and "Алқап қосу" not in html        # қосымшаның өзі жабық
-
-    csrf = _csrf(html)
-    form = {"name": "A", "area_ha": "5", "crop": "wheat", "practice": "notill", "csrf_token": csrf}
-    assert web.post("/dashboard/parcels", data=form, headers={"Accept": "application/json"}).status_code == 402
-    assert web.get("/dashboard/report.csv").status_code == 302
-
-    assert web.get("/dashboard/billing/quote?period=month&promo=dala10").get_json()["quote"]["total"] == 4_491
-    pay = {"period": "month", "holder": "Aigerim", "card_brand": "mastercard", "card_last4": "4444",
-           "expected_total": "4990", "csrf_token": csrf}
-    assert web.post("/dashboard/billing/pay", data={k: v for k, v in pay.items() if k != "csrf_token"}).status_code == 400
-    assert web.post("/dashboard/billing/pay", data={**pay, "card_number": "5555555555554444"}).status_code == 400
-    res = web.post("/dashboard/billing/pay", data=pay)
-    assert res.status_code == 201 and res.get_json()["receipt"]["card"] == "Mastercard •••• 4444"
-    html = web.get("/dashboard").get_data(as_text=True)
-    assert "data-locked" not in html and "Жазылым белсенді" in html
+    assert client.post("/api/v1/billing/quote", json={"period": "month"}).status_code == 401
+    assert client.get("/dashboard/billing/quote?period=month").status_code == 404  # сайт беттері жоқ

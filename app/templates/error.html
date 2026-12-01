@@ -1,13 +1,7 @@
-{% extends "base.html" %}
-
+{% extends "_page.html" %}
 {% block title %}{{ title }} — DalaCarbon AI{% endblock %}
-
-{% block content %}
-<section class="card card--center" aria-labelledby="error-title">
-  <div class="card__head">
-    <h1 id="error-title">{{ title }}</h1>
-    <p>{{ message }}</p>
-  </div>
-  <a class="btn btn--primary" href="{{ url_for('auth.register') }}">Тіркелу бетіне оралу</a>
-</section>
+{% block card %}
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ message }}</p>
+  <p class="hint">DalaCarbon AI — компьютер (python -m desktop) және мобильді қосымша. Сайт беттері жоқ.</p>
 {% endblock %}
