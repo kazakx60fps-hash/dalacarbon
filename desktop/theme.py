@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from PyQt6.QtGui import QColor, QFont, QFontDatabase
 
@@ -190,6 +191,9 @@ def family(kind: str = "sans") -> str:
 
 # ───────────────────────── QSS ─────────────────────────
 
+CHECK_ICON = (Path(__file__).parent / "assets" / "check.svg").as_posix()  # «Мені есте сақта» белгісі
+
+
 def auth_qss() -> str:
     """Кіру/тіркелу терезесінің стильдері (бұрынғы .v7 картасы, .input--glass, .btn--gold)."""
     p = AUTH
@@ -225,7 +229,8 @@ def auth_qss() -> str:
     QCheckBox {{ font-size: 13px; color: {p.text_2}; spacing: 10px; }}
     QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px;
         border: 1px solid rgba(244, 241, 234, 64); background: rgba(3, 18, 12, 120); }}
-    QCheckBox::indicator:checked {{ background: {p.gold}; border-color: {p.gold}; }}
+    QCheckBox::indicator:checked {{ background: {p.gold}; border-color: {p.gold}; image: url("{CHECK_ICON}"); }}
+    QCheckBox::indicator:hover {{ border-color: {p.gold}; }}
 
     QPushButton {{ font-family: "{sans}"; }}
     QPushButton[variant="gold"] {{

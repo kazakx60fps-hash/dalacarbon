@@ -104,7 +104,10 @@ def insert_user(
     return row["id"]
 
 
-_USER_COLUMNS = "id, email, username, full_name, password_hash, google_sub, region, farm_type, created_at, session_epoch"
+_USER_COLUMNS = (
+    "id, email, username, full_name, password_hash, google_sub, region, farm_type, created_at, session_epoch, role"
+)
+_ADMIN_USER_COLUMNS = "id, email, username, full_name, role"
 
 
 def find_user_by_google_sub(conn: psycopg.Connection, sub: str) -> dict | None:
@@ -196,6 +199,24 @@ def get_user(conn: psycopg.Connection, user_id: int) -> dict | None:
     return conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = %s", (user_id,)).fetchone()
 
 
+def list_users(conn: psycopg.Connection) -> list[dict]:
+    return conn.execute(f"SELECT {_ADMIN_USER_COLUMNS} FROM users ORDER BY LOWER(username), id").fetchall()
+
+
+def update_user_role(conn: psycopg.Connection, admin_id: int, user_id: int, role: str) -> dict | None:
+    with conn.transaction():
+        # Қатар рөл өзгерткен екі әкімші де жолдарды бір ретпен құлыптайды.
+        users = conn.execute(
+            "SELECT id, role FROM users WHERE id IN (%s, %s) ORDER BY id FOR UPDATE", (admin_id, user_id),
+        ).fetchall()
+        roles = {user["id"]: user["role"] for user in users}
+        if roles.get(admin_id) != "admin":
+            raise PermissionError
+        return conn.execute(
+            f"UPDATE users SET role = %s WHERE id = %s RETURNING {_ADMIN_USER_COLUMNS}", (role, user_id),
+        ).fetchone()
+
+
 def update_password_hash(conn: psycopg.Connection, user_id: int, password_hash: str) -> None:
     conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, user_id))
 
@@ -275,6 +296,15 @@ def list_parcels(conn: psycopg.Connection, user_id: int) -> list[dict]:
     return conn.execute(
         f"SELECT {_PARCEL_COLUMNS} FROM parcels WHERE user_id = %s ORDER BY created_at, id", (user_id,)
     ).fetchall()
+
+
+def list_all_parcels(conn: psycopg.Connection) -> list[dict]:
+    cols = ", ".join(f"p.{col.strip()}" for col in _PARCEL_COLUMNS.split(","))
+    return conn.execute(f"""
+        SELECT {cols}, COALESCE(u.full_name, u.username) AS owner_name, u.username AS owner_username
+          FROM parcels p JOIN users u ON u.id = p.user_id
+         ORDER BY p.created_at, p.id
+        """).fetchall()
 
 
 def insert_parcel(conn: psycopg.Connection, user_id: int, data: dict) -> dict:

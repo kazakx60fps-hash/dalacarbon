@@ -133,6 +133,15 @@ class Api:
     def delete_parcel(self, parcel_id: int) -> Json:
         return self._send("DELETE", f"/parcels/{int(parcel_id)}")
 
+    def admin_users(self) -> Json:
+        return self._send("GET", "/admin/users")
+
+    def admin_change_role(self, user_id: int, role: str) -> Json:
+        return self._send("PATCH", f"/admin/users/{user_id}/role", {"role": role})
+
+    def admin_parcels(self) -> Json:
+        return self._send("GET", "/admin/parcels")
+
     def report_csv(self) -> tuple[str, bytes]:
         resp = self._send("GET", "/report.csv", raw=True)
         name = "dalacarbon-report.csv"

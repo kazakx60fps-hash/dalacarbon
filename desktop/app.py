@@ -161,7 +161,7 @@ class MainWindow(QMainWindow):
             return
         user = result.get("user") or {}
         self.session.login_prefill = user.get("username", self.session.login_prefill)
-        self.session.sign_in(token, remember)
+        self.session.sign_in(token, remember, user)
         self.load_dashboard()
 
     def logout(self) -> None:
@@ -195,7 +195,16 @@ class MainWindow(QMainWindow):
         flow.start()
 
 
+def _preload_webengine() -> None:
+    """Leaflet картасы (QtWebEngine) QApplication құрылмай тұрып импортталуы тиіс — Qt талабы."""
+    try:
+        import PyQt6.QtWebEngineWidgets  # noqa: F401
+    except ImportError:
+        pass  # WebEngine жоқ — NDVI картасы таза Python нұсқасында ашылады
+
+
 def main(argv: list[str] | None = None) -> int:
+    _preload_webengine()
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName(APP_NAME)

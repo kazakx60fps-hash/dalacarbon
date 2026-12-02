@@ -68,7 +68,10 @@ class ToastHost:
         fade.setEndValue(1.0)
         slide.start()
         fade.start()
-        QTimer.singleShot(DURATION_MS, lambda: self._dismiss(t))
+        timer = QTimer(t)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: self._dismiss(t))
+        timer.start(DURATION_MS)
 
     def _dismiss(self, t: Toast) -> None:
         if t not in self._items:

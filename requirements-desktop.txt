@@ -1,3 +1,4 @@
 # Жұмыс үстелі қосымшасы (python -m desktop). Серверге қажет емес.
 PyQt6>=6.7
+PyQt6-WebEngine>=6.7   # NDVI картасы — бұрынғы Leaflet картасы (жоқ болса, Python картасы ашылады)
 requests>=2.32

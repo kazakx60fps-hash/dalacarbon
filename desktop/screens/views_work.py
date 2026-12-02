@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
@@ -24,11 +25,23 @@ from ..widgets.base import (
 )
 from ..widgets.charts import NdviLegend
 from ..widgets.icons import icon, icon_pixmap
+from ..widgets.leaflet_map import LEAFLET_AVAILABLE, LeafletMap
 from ..widgets.map import SlippyMap
 from .views_main import View
 
 if TYPE_CHECKING:
     from .dashboard import DashboardWindow
+
+
+def make_map(ndvi: dict, motion: bool):
+    """Бұрынғы сайттағы Leaflet картасы (PyQt6-WebEngine бар болса), әйтпесе таза Python картасы.
+    DALACARBON_PYTHON_MAP=1 — Python картасын еріксіз таңдау (тесттер, WebEngine жоқ компьютер)."""
+    if LEAFLET_AVAILABLE and not os.environ.get("DALACARBON_PYTHON_MAP"):
+        m = LeafletMap(ndvi)
+    else:
+        m = SlippyMap(ndvi)
+    m.animated = motion
+    return m
 
 
 # ───────────────────────── NDVI картасы ─────────────────────────
@@ -38,7 +51,7 @@ class NdviView(View):
 
     def __init__(self, ctx: "DashboardWindow"):
         super().__init__(ctx)
-        self.map: SlippyMap | None = None
+        self.map: SlippyMap | LeafletMap | None = None
 
     def refresh(self, data: dict) -> None:
         if self.map is not None:  # карта бір рет құрылады (тайлдар кэші сақталады)
@@ -77,8 +90,7 @@ class NdviView(View):
         self.opacity_out.setFixedWidth(38)
         tools.addWidget(self.opacity_out)
         card.body().addLayout(tools)
-        self.map = SlippyMap(ndvi)
-        self.map.animated = self.ctx.motion
+        self.map = make_map(ndvi, self.ctx.motion)
         self.map.setMinimumHeight(460)
         holder = QWidget()
         hl = QVBoxLayout(holder)
@@ -93,6 +105,9 @@ class NdviView(View):
         self.zoom_out.setStyleSheet("font-size: 18px; font-weight: 600;")
         self.zoom_in.setToolTip("Үлкейту")
         self.zoom_out.setToolTip("Кішірейту")
+        if getattr(self.map, "native_controls", False):  # Leaflet-тің өз +/− батырмалары мен күй белгісі бар
+            self.zoom_in.hide()
+            self.zoom_out.hide()
         holder.resizeEvent = self._place_overlays  # type: ignore[method-assign]
         card.body().addWidget(holder, 1)
         self.warn = QLabel()
@@ -155,8 +170,14 @@ class NdviView(View):
 
     def on_enter(self) -> None:
         super().on_enter()
-        if self.map is not None:
-            self.map.setFocus()
+        if self.map is None:
+            return
+        self.map.setFocus()
+        if not getattr(self, "_centered", False):
+            # Карта жасырын бөлімде құрылған (өлшемі жоқ) — бөлім алғаш ашылғанда облысқа ұшамыз.
+            self._centered = True
+            region = self.region.currentData()
+            QTimer.singleShot(250, lambda: self.map.fly_to_region(region))
 
 
 # ───────────────────────── Хабарлар ─────────────────────────
@@ -287,13 +308,13 @@ class ActivityView(View):
 # ───────────────────────── Баптаулар ─────────────────────────
 
 class SettingsView(View):
-    title = "Баптаулар"
+    title = "Профиль"
 
     def refresh(self, data: dict) -> None:
         clear_layout(self.lay)
         user = data["user"]
         billing = data["data"]["billing"]
-        self.header("Баптаулар", "Профиль және интерфейс")
+        self.header("Профиль", "Интерфейс және жазылым")
         row = QHBoxLayout()
         row.setSpacing(18)
         row.addWidget(self._profile(data, user), 1)
@@ -316,7 +337,8 @@ class SettingsView(View):
         methods = user.get("login_methods", [])
         method = ("Құпиясөз + Google" if {"password", "google"} <= set(methods)
                   else "Google" if "google" in methods else "Құпиясөз")
-        for key, value in (("Email", user["email"]), ("Облыс", user["region_label"]),
+        for key, value in (("Рөл", user.get("role", "user").capitalize()),
+                           ("Email", user["email"]), ("Облыс", user["region_label"]),
                            ("Шаруашылық түрі", user["farm_type_label"]), ("Кіру тәсілі", method),
                            ("Тіркелген күні", dmy(user["created_at"])), ("Сервер", self.ctx.session.server)):
             r = QHBoxLayout()

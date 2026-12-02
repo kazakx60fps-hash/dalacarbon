@@ -108,6 +108,37 @@ def test_dashboard_builds_every_view(qapp, session, logged_in, sync_jobs):
     assert "Төлем және жазылым" in titles and "NDVI картасы" in titles
 
 
+def test_role_controls_follow_the_session(qapp, session, logged_in, db_url, sync_jobs, monkeypatch):
+    import psycopg
+
+    from desktop.screens import views_admin
+    from desktop.screens.dashboard import DashboardWindow
+
+    monkeypatch.setattr(views_admin, "run_async", sync_jobs)
+    win = DashboardWindow(session, logged_in, logged_in.dashboard())
+    assert session.current_user["role"] == "user"
+    assert win.sidebar.user_role.text() == "User" and win.sidebar.links["admin"].isHidden()
+    messages = []
+    monkeypatch.setattr(win, "toast", lambda message, kind: messages.append((message, kind)))
+    win.go("admin")
+    assert win.current == "overview" and messages[-1][1] == "err"
+
+    with psycopg.connect(db_url) as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE username = %s", (USER["username"],))
+    win.reload()
+    assert session.current_user["role"] == "admin" and win.sidebar.user_role.text() == "Admin"
+    assert not win.sidebar.links["admin"].isHidden()
+    win.go("admin")
+    assert win.current == "admin" and win.views["admin"].tabs.widget(0).table.rowCount() == 1
+    with psycopg.connect(db_url) as conn:
+        conn.execute("UPDATE users SET role = 'user' WHERE username = %s", (USER["username"],))
+    win.reload()
+    assert win.current == "overview" and win.sidebar.links["admin"].isHidden()
+    logged_in.logout()
+    session.sign_out()
+    assert session.token is None and session.current_user is None
+
+
 def test_add_and_delete_parcel_through_dialog(qapp, session, logged_in, sync_jobs):
     from desktop.screens.dashboard import DashboardWindow
 

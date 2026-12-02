@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import random
 
-from PyQt6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QByteArray, QElapsedTimer, QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import (
     QBrush,
     QColor,
@@ -20,6 +20,7 @@ from PyQt6.QtGui import (
     QPen,
     QRadialGradient,
 )
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QWidget
 
 from .. import theme
@@ -110,15 +111,56 @@ class DashBackground(_Animated):
 
 # ───────────────────────── Кіру беті ─────────────────────────
 
-# Глобустағы құрлықтар (стильдендірілген, 0..1 координаттар — сайттағы SVG-ге ұқсас)
-_LANDS = [
-    [(0.18, 0.42), (0.30, 0.30), (0.46, 0.27), (0.60, 0.24), (0.74, 0.28), (0.86, 0.36), (0.88, 0.44),
-     (0.76, 0.47), (0.64, 0.44), (0.52, 0.48), (0.40, 0.46), (0.28, 0.50)],
-    [(0.10, 0.55), (0.20, 0.52), (0.24, 0.62), (0.20, 0.78), (0.14, 0.84), (0.10, 0.70)],
-    [(0.46, 0.56), (0.56, 0.54), (0.58, 0.66), (0.52, 0.80), (0.46, 0.70)],
-    [(0.64, 0.58), (0.70, 0.56), (0.72, 0.70), (0.66, 0.72)],
-    [(0.74, 0.76), (0.86, 0.72), (0.88, 0.84), (0.78, 0.88)],
-]
+# Бұрынғы сайттағы (_intro.html) глобус пен спутниктің SVG-сі — сол сурет өзгеріссіз қолданылады.
+# Жер: 400×400 өлшемде, радиусы 182; құрлықтар мен өзен сызықтары (меридиан торын QPainter салады).
+EARTH_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs><radialGradient id="g" cx="38%" cy="32%" r="75%">
+<stop offset="0" stop-color="#4F7F5E"/><stop offset=".6" stop-color="#2F5A43"/><stop offset="1" stop-color="#1B3A2C"/>
+</radialGradient></defs>
+<circle cx="200" cy="200" r="182" fill="url(#g)"/>
+<g fill="#6E9F78" stroke="#8FBF97" stroke-width="1.2" stroke-linejoin="round">
+<path d="M40 120 L88 92 118 104 150 78 182 90 214 66 248 82 286 74 320 96 352 104 380 132 362 152 330 150 306 176 276 170 254 190 236 176 210 186 188 172 164 182 132 166 104 172 78 154 52 150Z"/>
+<path d="M206 188 L242 192 236 232 220 262 208 236 198 208Z"/>
+<path d="M268 194 L298 204 308 234 290 256 274 238Z"/>
+<path d="M30 178 L86 182 104 218 96 264 76 306 58 284 44 246 26 212Z"/>
+<path d="M300 292 L348 286 360 312 334 334 306 322Z"/>
+</g>
+<g stroke="#1F402E" stroke-opacity=".55" stroke-width="1" fill="none">
+<path d="M120 120 C150 112 190 124 230 112"/><path d="M140 140 C170 134 210 146 260 134"/>
+<path d="M100 150 C140 146 180 156 220 150"/>
+</g></svg>"""
+
+SATELLITE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 200" width="340" height="200">
+<g stroke="#E0A93B" stroke-width="5" stroke-linejoin="round">
+<rect x="6" y="30" width="112" height="70" rx="6" fill="#B8862C"/>
+<rect x="222" y="30" width="112" height="70" rx="6" fill="#B8862C"/>
+</g><g fill="#5A4316">
+<rect x="16" y="40" width="28" height="50" rx="2"/><rect x="48" y="40" width="28" height="50" rx="2"/>
+<rect x="80" y="40" width="28" height="50" rx="2"/><rect x="232" y="40" width="28" height="50" rx="2"/>
+<rect x="264" y="40" width="28" height="50" rx="2"/><rect x="296" y="40" width="28" height="50" rx="2"/>
+</g>
+<rect x="126" y="8" width="88" height="96" rx="14" fill="#0F2E24" stroke="#DCE5E0" stroke-width="9"/>
+<path d="M150 46h40M150 62h40" stroke="#5FA97F" stroke-width="5" stroke-linecap="round"/>
+<rect x="163" y="104" width="14" height="30" fill="#DCE5E0"/>
+<circle cx="170" cy="160" r="30" fill="#0F2E24" stroke="#E0A93B" stroke-width="8"/>
+<circle cx="170" cy="160" r="15" fill="#7FAF9A" stroke="#DCE5E0" stroke-width="3"/>
+<circle cx="164" cy="154" r="4" fill="#F4F1EA" opacity=".8"/></svg>"""
+
+EARTH_R = 182.0                  # SVG-дегі Жер радиусы
+KZ_TARGET = (184, 94, 246, 146)  # Қазақстан тұсындағы нысана (SVG координаттары)
+PARCEL_LEVELS = 6                # NDVI деңгейлері (0 — жалаңаш топырақ, 5 — қалың өсімдік)
+PARCEL_COLORS = ["#8a6a4a", "#b58f5e", "#d8c98a", "#a9cf7a", "#5fae58", "#2f8a3c"]
+
+
+def parcel_cells() -> list[int]:
+    """Пилоттық алқаптың 6×6 NDVI ұяшықтары (бұрынғы сайттағы формула)."""
+    cells = []
+    for r in range(6):
+        for c in range(6):
+            base = 0.8 if c < 3 else (0.15 if r > 3 else 0.5)
+            noise = ((c * 37 + r * 61) % 7) / 7 * 0.3 - 0.15
+            cells.append(int(min(max(base + noise, 0.0), 0.999) * PARCEL_LEVELS))
+    return cells
 
 
 class AuthScene(_Animated):
@@ -129,7 +171,9 @@ class AuthScene(_Animated):
         self.show_title = show_title
         rnd = random.Random(7)
         self._stars = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 1.8), rnd.uniform(0, 6.28)) for _ in range(70)]
-        self._sparks = [(rnd.uniform(0.1, 0.9), rnd.uniform(0.08, 0.7), rnd.uniform(0, 6.28)) for _ in range(5)]
+        self._sparks = [(rnd.uniform(0.1, 0.9), rnd.uniform(0.08, 0.7), rnd.uniform(0, 6.28)) for _ in range(6)]
+        self._earth = QSvgRenderer(QByteArray(EARTH_SVG.encode()))
+        self._sat = QSvgRenderer(QByteArray(SATELLITE_SVG.encode()))
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
@@ -138,7 +182,7 @@ class AuthScene(_Animated):
         t = self.t()
         self._backdrop(p, w, h)
         self._stars_layer(p, w, h, t)
-        gx, gy, gr = w * 0.30, h * 0.56, min(w * 0.24, h * 0.30)
+        gx, gy, gr = w * 0.30, h * 0.55, min(w * 0.22, h * 0.29)
         self._globe(p, gx, gy, gr, t)
         self._satellite(p, gx, gy, gr, t)
         if self.show_title:
@@ -185,62 +229,42 @@ class AuthScene(_Animated):
         p.fillPath(path, color)
 
     def _globe(self, p: QPainter, cx: float, cy: float, r: float, t: float) -> None:
-        # сыртқы сақиналар
-        for k, alpha in ((1.18, 0.10), (1.08, 0.16)):
-            p.setPen(QPen(theme.rgba(170, 220, 190, alpha), 1))
+        k = r / EARTH_R  # SVG → экран масштабы
+        for ring, alpha, width in ((198, 0.10, 2), (190, 0.16, 1)):  # сыртқы жұқа сақиналар
+            p.setPen(QPen(theme.rgba(143, 214, 176, alpha), width))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawEllipse(QPointF(cx, cy), r * k, r * k)
-        sphere = QRadialGradient(QPointF(cx - r * 0.35, cy - r * 0.4), r * 1.5)
-        sphere.setColorAt(0, QColor("#4f8c68"))
-        sphere.setColorAt(0.6, QColor("#2c5c44"))
-        sphere.setColorAt(1, QColor("#173a2b"))
-        p.setPen(QPen(theme.rgba(190, 240, 210, 0.35), 1.2))
-        p.setBrush(QBrush(sphere))
-        p.drawEllipse(QPointF(cx, cy), r, r)
+            p.drawEllipse(QPointF(cx, cy), ring * k, ring * k)
         clip = QPainterPath()
         clip.addEllipse(QPointF(cx, cy), r, r)
         p.save()
         p.setClipPath(clip)
-        # меридиандар мен параллельдер (айналады)
-        p.setPen(QPen(theme.rgba(200, 240, 215, 0.14), 1))
+        self._earth.render(p, QRectF(cx - 200 * k, cy - 200 * k, 400 * k, 400 * k))
+        p.setPen(QPen(theme.rgba(244, 241, 234, 0.10), 1))  # меридиандар баяу айналады
         p.setBrush(Qt.BrushStyle.NoBrush)
-        spin = (t * 0.08) % 1.0
-        for i in range(6):
-            phase = (i / 6 + spin) % 1.0
-            rx = abs(math.cos(phase * math.pi)) * r
-            p.drawEllipse(QPointF(cx, cy), rx, r)
-        for lat in (-0.6, -0.3, 0.0, 0.3, 0.6):
-            y = cy + lat * r
-            half = math.sqrt(max(0.0, r * r - (lat * r) ** 2))
-            p.drawLine(QPointF(cx - half, y), QPointF(cx + half, y))
-        # құрлықтар баяу жылжиды
-        shift = (t * 0.02) % 1.0
-        for poly in _LANDS:
-            for offset in (0.0, -1.0):
-                path = QPainterPath()
-                for j, (x, y) in enumerate(poly):
-                    px = cx - r + (x + shift + offset) * 2 * r
-                    py = cy - r + y * 2 * r
-                    if j == 0:
-                        path.moveTo(px, py)
-                    else:
-                        path.lineTo(px, py)
-                path.closeSubpath()
-                p.fillPath(path, theme.rgba(150, 205, 165, 0.78))
-                p.setPen(QPen(theme.rgba(220, 250, 230, 0.35), 1))
-                p.drawPath(path)
+        spin = (t * 0.04) % 1.0
+        for i in range(4):
+            phase = (i / 4 + spin) % 1.0
+            p.drawEllipse(QPointF(cx, cy), abs(math.cos(phase * math.pi)) * r, r)
+        p.drawLine(QPointF(cx - r, cy), QPointF(cx + r, cy))
+        for ry in (70, 132):
+            p.drawEllipse(QPointF(cx, cy), r, ry * k)
         p.restore()
-        # Қазақстандағы пилоттық алқап: NDVI торы + алтын бұрыштар
-        target = QRectF(cx - r * 0.12, cy - r * 0.42, r * 0.34, r * 0.26)
-        cells = 5
-        for i in range(cells):
-            for j in range(cells):
-                v = (i * 37 + j * 61) % 7 / 7
-                c = QColor(theme.NDVI_RAMP[2 + int(v * 4)])
-                c.setAlphaF(0.85)
-                cw, ch = target.width() / cells, target.height() / cells
-                p.fillRect(QRectF(target.left() + i * cw, target.top() + j * ch, cw - 1, ch - 1), c)
-        self._corners(p, target.adjusted(-6, -6, 6, 6), QColor(AUTH.gold), 8)
+        self._target(p, cx, cy, k, t)
+
+    def _target(self, p: QPainter, cx: float, cy: float, k: float, t: float) -> None:
+        """Қазақстан тұсындағы пилоттық алқап: NDVI торы және алтын бұрыштар (жайлап «тыныстайды»)."""
+        x0, y0, x1, y1 = KZ_TARGET
+        rect = QRectF(cx + (x0 - 200) * k, cy + (y0 - 200) * k, (x1 - x0) * k, (y1 - y0) * k)
+        grid = rect.adjusted(rect.width() * 0.14, rect.height() * 0.14, -rect.width() * 0.14, -rect.height() * 0.14)
+        cw, ch = grid.width() / 6, grid.height() / 6
+        for i, level in enumerate(parcel_cells()):
+            c = QColor(PARCEL_COLORS[level])
+            c.setAlphaF(0.92)
+            p.fillRect(QRectF(grid.left() + (i % 6) * cw, grid.top() + (i // 6) * ch, cw - 0.8, ch - 0.8), c)
+        pulse = 1.0 + 0.04 * math.sin(t * 2.2)
+        frame = QRectF(rect.center().x() - rect.width() * pulse / 2, rect.center().y() - rect.height() * pulse / 2,
+                       rect.width() * pulse, rect.height() * pulse)
+        self._corners(p, frame, QColor(AUTH.gold), max(6.0, rect.width() * 0.16))
 
     @staticmethod
     def _corners(p: QPainter, r: QRectF, color: QColor, size: float) -> None:
@@ -253,54 +277,33 @@ class AuthScene(_Animated):
             p.drawLine(QPointF(x, y), QPointF(x, y + dy * size))
 
     def _satellite(self, p: QPainter, cx: float, cy: float, r: float, t: float) -> None:
-        orx, ory = r * 1.55, r * 0.62
-        ocx, ocy = cx + r * 0.25, cy - r * 1.05
-        pen = QPen(theme.rgba(190, 235, 205, 0.28), 1.2, Qt.PenStyle.DashLine)
-        pen.setDashPattern([2, 5])
+        orx, ory = r * 1.62, r * 0.80                    # бұрынғы .intro__orbit эллипсі (600×300)
+        ocx, ocy = cx + r * 0.10, cy - r * 0.95
+        pen = QPen(theme.rgba(244, 241, 234, 0.22), 1.5, Qt.PenStyle.CustomDashLine)
+        pen.setDashPattern([2, 4.6])
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(QPointF(ocx, ocy), orx, ory)
-        a = t * 0.35
+        a = -0.35 + math.sin(t * 0.18) * 0.55              # орбитаның жоғарғы оң бөлігінде жүзеді
         sx, sy = ocx + math.cos(a) * orx, ocy + math.sin(a) * ory
-        # көру сәулесі глобусқа
-        beam = QPainterPath(QPointF(sx, sy))
-        beam.lineTo(QPointF(cx - r * 0.1, cy - r * 0.38))
-        beam.lineTo(QPointF(cx + r * 0.25, cy - r * 0.38))
+        k = r / EARTH_R
+        tx = cx + ((KZ_TARGET[0] + KZ_TARGET[2]) / 2 - 200) * k
+        ty = cy + ((KZ_TARGET[1] + KZ_TARGET[3]) / 2 - 200) * k
+        beam = QPainterPath(QPointF(sx, sy + 10))           # спутниктен алқапқа түскен жарық
+        beam.lineTo(QPointF(tx - 26 * k, ty))
+        beam.lineTo(QPointF(tx + 26 * k, ty))
         beam.closeSubpath()
-        p.fillPath(beam, theme.rgba(242, 196, 106, 0.06))
-        p.save()
-        p.translate(sx, sy)
-        # күн панельдері
-        for side in (-1, 1):
-            panel = QRectF(-26 if side < 0 else 12, -6, 14, 12)
-            p.setPen(QPen(QColor("#6b4c12"), 1))
-            p.setBrush(QColor(AUTH.gold))
-            p.drawRoundedRect(panel, 2, 2)
-            p.setPen(QPen(theme.rgba(80, 55, 10, 0.6), 1))
-            for k in range(1, 3):
-                x = panel.left() + panel.width() * k / 3
-                p.drawLine(QPointF(x, panel.top()), QPointF(x, panel.bottom()))
-        body = QRectF(-9, -9, 18, 18)
-        p.setPen(QPen(QColor(AUTH.cream), 1.2))
-        p.setBrush(QColor("#1d3d2e"))
-        p.drawRoundedRect(body, 4, 4)
-        p.setPen(QPen(QColor(AUTH.cream), 1))
-        p.drawLine(QPointF(-4, -2), QPointF(4, -2))
-        p.drawLine(QPointF(-4, 2), QPointF(4, 2))
-        p.setPen(QPen(QColor(AUTH.gold), 2))
-        p.setBrush(QColor("#1d3d2e"))
-        p.drawEllipse(QPointF(0, 15), 4, 4)
-        p.restore()
-        # белгі
-        p.setFont(font(9.5, 600, "mono", spacing=1.6))
-        text = "SENTINEL-2"
-        fm_w = 78
-        tag = QRectF(sx - fm_w / 2, sy + 26, fm_w, 18)
+        p.fillPath(beam, theme.rgba(242, 196, 106, 0.07))
+        w = max(60.0, r * 0.38)
+        h = w * 200 / 340
+        self._sat.render(p, QRectF(sx - w / 2, sy - h / 2, w, h))
+        p.setFont(font(10, 600, "mono", spacing=1.8))
+        tag = QRectF(sx - 46, sy + h / 2 + 8, 92, 20)
         p.setPen(QPen(theme.rgba(244, 241, 234, 0.25), 1))
         p.setBrush(theme.rgba(8, 28, 21, 0.6))
-        p.drawRoundedRect(tag, 4, 4)
-        p.setPen(theme.rgba(244, 241, 234, 0.7))
-        p.drawText(tag, Qt.AlignmentFlag.AlignCenter, text)
+        p.drawRoundedRect(tag, 5, 5)
+        p.setPen(theme.rgba(244, 241, 234, 0.78))
+        p.drawText(tag, Qt.AlignmentFlag.AlignCenter, "SENTINEL-2")
 
     @staticmethod
     def _title(p: QPainter, w: float, h: float) -> None:

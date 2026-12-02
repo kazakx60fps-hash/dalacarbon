@@ -21,6 +21,7 @@ from ..widgets.base import Avatar, CountBadge, FadeStack, IconButton, label, sha
 from ..widgets.icons import draw_logo, icon, icon_pixmap
 from ..widgets.toast import ToastHost
 from .dialogs import DrawerOverlay, NotificationsPop, PaletteOverlay, ParcelOverlay
+from .views_admin import AdminView
 from .views_main import AnalyticsView, OverviewView, ParcelsView, ScheduleView
 from .views_work import ActivityView, InboxView, NdviView, SettingsView
 
@@ -28,8 +29,9 @@ NAV = [
     ("Негізгі", [("overview", "home", "Шолу"), ("analytics", "pie", "Талдау"),
                  ("parcels", "layers", "Алқаптар"), ("schedule", "calendar", "Кесте")]),
     ("Жұмыс", [("ndvi", "map", "NDVI картасы"), ("inbox", "inbox", "Хабарлар"), ("activity", "zap", "Белсенділік")]),
-    ("Жүйе", [("settings", "settings", "Баптаулар")]),
+    ("Жүйе", [("settings", "settings", "Профиль")]),
 ]
+ADMIN_LINK = ("admin", "shield", "Әкімшілік")
 SIDE_W, SIDE_COMPACT_W = 268, 84
 
 
@@ -127,7 +129,8 @@ class Sidebar(QWidget):
             g.setContentsMargins(10, 8, 0, 4)
             self.group_labels.append(g)
             lay.addWidget(g)
-            for key, ic, text in items:
+            links = [*items, ADMIN_LINK] if group_name == "Жүйе" else items
+            for key, ic, text in links:
                 link = NavLink(key, ic, text)
                 link.clicked.connect(lambda _=False, k=key: self.navigate.emit(k))
                 self.links[key] = link
@@ -153,9 +156,9 @@ class Sidebar(QWidget):
         ub.setContentsMargins(0, 0, 0, 0)
         ub.setSpacing(0)
         self.user_name = styled_label("", 13, 700, DASH.cream)
-        self.user_email = styled_label("", 11.5, 500, "rgba(255,246,239,0.72)")
+        self.user_role = styled_label("", 11.5, 600, "rgba(255,246,239,0.85)")
         ub.addWidget(self.user_name)
-        ub.addWidget(self.user_email)
+        ub.addWidget(self.user_role)
         user_row.addWidget(self.user_box, 1)
         self.logout_btn = IconButton("logout", "Шығу", "icon-ghost", 17, self.win.logout, color=DASH.cream)
         user_row.addWidget(self.logout_btn)
@@ -167,7 +170,8 @@ class Sidebar(QWidget):
         u = data["user"]
         self.avatar.set_text(data["initials"])
         self.user_name.setText(u["display_name"])
-        self.user_email.setText(u["email"])
+        self.user_role.setText(u.get("role", "user").capitalize())
+        self.links["admin"].setVisible(self.win.is_admin)
 
     def set_counts(self, parcels: int, unread: int, notifs: int) -> None:
         self.links["parcels"].badge.set_value(parcels)
@@ -319,7 +323,6 @@ class DashboardWindow(QWidget):
         self.fab.clicked.connect(self.open_assistant)
         self.fab.setVisible(bool(data.get("assistant")))
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.open_palette)
-        self._palette_items()
         self.apply_data(data)
         self.sidebar.set_compact(self.session.prefs.compact)
         self.go("overview")
@@ -333,6 +336,10 @@ class DashboardWindow(QWidget):
     @property
     def user(self) -> dict:
         return self.data["user"]
+
+    @property
+    def is_admin(self) -> bool:
+        return self.user.get("role") == "admin"
 
     # ── орналасу ──
 
@@ -370,11 +377,22 @@ class DashboardWindow(QWidget):
 
     def apply_data(self, data: dict) -> None:
         self.data = data
+        self.session.current_user = data["user"]
+        if self.is_admin and "admin" not in self.views:
+            self.views["admin"] = AdminView(self)
+            self.stack.addWidget(self.views["admin"])
+        elif not self.is_admin and "admin" in self.views:
+            if self.current == "admin":
+                self.go("overview")
+            view = self.views.pop("admin")
+            self.stack.removeWidget(view)
+            view.deleteLater()
         self.notifs = list(data.get("notifs", self.notifs))
         self.sidebar.set_user(data)
         self.messages_changed()
         for v in self.views.values():
             v.refresh(data)
+        self._palette_items()
         self.fab.setVisible(bool(data.get("assistant")))
 
     def reload(self, go_to: str | None = None) -> None:
@@ -413,6 +431,9 @@ class DashboardWindow(QWidget):
     # ── навигация ──
 
     def go(self, key: str) -> None:
+        if key == "admin" and not self.is_admin:
+            self.toast("Бұл әрекетке рұқсатыңыз жоқ.", "err")
+            return
         view = self.views.get(key)
         if view is None:
             return
@@ -447,6 +468,10 @@ class DashboardWindow(QWidget):
 
     def open_palette(self) -> None:
         self.palette.open()
+
+    def open_parcel(self, parcel_id: int) -> None:
+        self.go("parcels")
+        self.views["parcels"].scroll_to_parcel(parcel_id)
 
     def open_drawer(self) -> None:
         self.drawer.open()
@@ -519,7 +544,13 @@ class DashboardWindow(QWidget):
 
     def _palette_items(self) -> None:
         pages = [(k, ic, t) for _g, items in NAV for k, ic, t in items]
+        if self.is_admin:
+            pages.append(ADMIN_LINK)
         items = [(ic, t, "Бет", (lambda k=k: self.go(k))) for k, ic, t in pages]
+        items.extend(
+            ("layers", p["name"], "Менің алқаптарым", lambda pid=p["id"]: self.open_parcel(pid))
+            for p in self.data["data"]["parcels"]
+        )
         items += [
             ("plus", "Алқап қосу", "Әрекет", self.open_parcel_dialog),
             ("download", "Есепті жүктеу (CSV)", "Әрекет", self.download_report),

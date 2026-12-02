@@ -38,8 +38,11 @@ from .db import (
     insert_google_user,
     insert_parcel,
     insert_user,
+    list_all_parcels,
     list_parcels,
+    list_users,
     update_password_hash,
+    update_user_role,
 )
 from .google_auth import GoogleCodeError, pending_token, read_code, read_pending
 from .main import _parcel_json, csv_response, dashboard_context
@@ -62,6 +65,7 @@ from .validators import (
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
 TOKEN_DAYS = 30
+ADMIN_REQUIRED = "Бұл әрекетке рұқсатыңыз жоқ."
 
 
 def _hash(token: str) -> str:
@@ -117,6 +121,16 @@ def token_required(view):
     return wrapped
 
 
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.api_user["role"] != "admin":
+            return _error(ADMIN_REQUIRED, 403)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 def access_required(view):
     """Тегін кезең біткен және төлемеген болса — 402 (мобильді қосымша төлем экранын ашады)."""
     @wraps(view)
@@ -142,6 +156,7 @@ def _user_json(user: dict) -> dict:
         "email": user["email"],
         "full_name": user["full_name"],
         "display_name": name,
+        "role": user["role"],
         "region": user["region"],
         "region_label": label_for(REGIONS, user["region"]),
         "farm_type": user["farm_type"],
@@ -297,6 +312,43 @@ def meta():
 @token_required
 def me():
     return jsonify(ok=True, user=_user_json(g.api_user), subscription=subscription_status(g.api_user))
+
+
+@bp.get("/admin/users")
+@token_required
+@admin_required
+def admin_users():
+    return jsonify(ok=True, users=list_users(get_db()))
+
+
+@bp.patch("/admin/users/<int:user_id>/role")
+@token_required
+@admin_required
+def admin_change_role(user_id: int):
+    role = _form().get("role")
+    if role not in ("admin", "user"):
+        return _error("Admin немесе User рөлін таңдаңыз.", 422)
+    admin_id = g.api_user["id"]
+    if user_id == admin_id:
+        return _error("Рөліңізді басқа Admin өзгерте алады.", 403)
+    try:
+        user = update_user_role(get_db(), admin_id, user_id, role)
+    except PermissionError:
+        return _error(ADMIN_REQUIRED, 403)
+    if user is None:
+        return _error("Пайдаланушы табылмады.", 404)
+    return jsonify(ok=True, user=user)
+
+
+@bp.get("/admin/parcels")
+@token_required
+@admin_required
+def admin_parcels():
+    rows = list_all_parcels(get_db())
+    return jsonify(ok=True, parcels=[
+        {**_parcel_json(row), "owner_name": row["owner_name"], "owner_username": row["owner_username"]}
+        for row in rows
+    ])
 
 
 @bp.get("/dashboard")

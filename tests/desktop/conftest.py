@@ -8,6 +8,7 @@ import os
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("DALACARBON_PYTHON_MAP", "1")  # тесттерде WebEngine (Chromium) емес, жеңіл Python картасы
 pytest.importorskip("PyQt6")
 
 from PyQt6.QtWidgets import QApplication  # noqa: E402

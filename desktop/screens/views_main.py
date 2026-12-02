@@ -615,6 +615,7 @@ class ParcelsView(View):
         clear_layout(self.lay)
         d, n = data["data"], data["numbers"]
         parcels = d["parcels"]
+        self.parcel_cards: dict[int, ParcelCard] = {}
         self.header("Менің алқаптарым", f"Дерекқорда сақталады · бағалау {n['net_per_ha']} т CO₂e/га/жыл бойынша",
                     [Button("Алқап қосу", "ink", "plus", self.ctx.open_parcel_dialog)])
         sums = QHBoxLayout()
@@ -645,8 +646,15 @@ class ParcelsView(View):
                                    Qt.AlignmentFlag.AlignHCenter)
             self.lay.addWidget(empty)
         for p in parcels:
-            self.lay.addWidget(ParcelCard(p, self.ctx.delete_parcel))
+            card = ParcelCard(p, self.ctx.delete_parcel)
+            self.parcel_cards[p["id"]] = card
+            self.lay.addWidget(card)
         self.lay.addStretch(1)
+
+    def scroll_to_parcel(self, parcel_id: int) -> None:
+        card = self.parcel_cards.get(parcel_id)
+        if card is not None:
+            self.ensureWidgetVisible(card)
 
 
 # ───────────────────────── Кесте ─────────────────────────

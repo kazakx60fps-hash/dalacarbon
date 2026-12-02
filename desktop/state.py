@@ -88,6 +88,7 @@ class Session:
     login_prefill: str = ""
     prefs: Prefs = field(default_factory=Prefs)
     path: Path = field(default_factory=lambda: config_dir() / "session.json", repr=False)
+    current_user: dict | None = field(default=None, repr=False)
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Session":
@@ -121,11 +122,13 @@ class Session:
             pass
         os.replace(tmp, self.path)
 
-    def sign_in(self, token: str, remember: bool = True) -> None:
+    def sign_in(self, token: str, remember: bool = True, user: dict | None = None) -> None:
         self.token = token
+        self.current_user = user
         self.prefs.remember = remember
         self.save()
 
     def sign_out(self) -> None:
         self.token = None
+        self.current_user = None
         self.save()

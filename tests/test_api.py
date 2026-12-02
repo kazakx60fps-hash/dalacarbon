@@ -34,6 +34,46 @@ def test_register_returns_token_and_user(client, db_url):
     assert body["token"] not in stored and len(stored) == 64  # тек хеш
 
 
+def test_admin_routes_read_the_current_database_role(client, token, db_url):
+    ordinary = bearer(token)
+    created = client.post("/api/v1/auth/register", json={**USER, "email": "admin@example.kz",
+                                                        "username": "practice_admin", "role": "admin"})
+    admin = created.get_json()
+    assert created.status_code == 201 and admin["user"]["role"] == "user"
+    admin_headers = bearer(admin["token"])
+    with psycopg.connect(db_url) as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = %s", (admin["user"]["id"],))
+
+    user = client.get("/api/v1/me", headers=ordinary).get_json()["user"]
+    assert user["role"] == "user"
+    role_url = f"/api/v1/admin/users/{user['id']}/role"
+    for url in ("/api/v1/admin/users", "/api/v1/admin/parcels"):
+        assert client.get(url).status_code == 401
+        denied = client.get(url, headers=ordinary)
+        assert denied.status_code == 403 and "рұқсатыңыз жоқ" in denied.get_json()["error"]
+    assert client.patch(role_url, headers=ordinary, json={"role": "admin"}).status_code == 403
+
+    for headers, name in ((ordinary, "User алқабы"), (admin_headers, "Admin алқабы")):
+        assert client.post("/api/v1/parcels", headers=headers, json={
+            "name": name, "area_ha": "50", "crop": "wheat", "practice": "notill",
+        }).status_code == 201
+    parcels = client.get("/api/v1/admin/parcels", headers=admin_headers).get_json()["parcels"]
+    assert {p["owner_username"] for p in parcels} == {"jasyl_dala", "practice_admin"}
+    own = client.get("/api/v1/parcels", headers=ordinary).get_json()["parcels"]
+    assert [p["name"] for p in own] == ["User алқабы"]
+
+    users = client.get("/api/v1/admin/users", headers=admin_headers).get_json()["users"]
+    assert {entry["role"] for entry in users} == {"admin", "user"}
+    assert all("password_hash" not in entry for entry in users)
+    assert client.patch(role_url, headers=admin_headers, json={"role": "owner"}).status_code == 422
+    own_role = f"/api/v1/admin/users/{admin['user']['id']}/role"
+    assert client.patch(own_role, headers=admin_headers, json={"role": "user"}).status_code == 403
+    assert client.patch(role_url, headers=admin_headers, json={"role": "admin"}).status_code == 200
+    assert client.get("/api/v1/admin/users", headers=ordinary).status_code == 200
+    assert client.patch(role_url, headers=admin_headers, json={"role": "user"}).status_code == 200
+    assert client.get("/api/v1/admin/users", headers=ordinary).status_code == 403
+
+
 def test_register_validation_matches_website(client, token):
     res = client.post("/api/v1/auth/register", json={**USER, "password": "short", "password_confirm": "x"})
     errors = res.get_json()["errors"]

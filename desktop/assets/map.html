@@ -1,0 +1,169 @@
+<!doctype html>
+<!-- NDVI картасы — бұрынғы сайттағы Leaflet картасы (dash3.js), PyQt қосымшасының ішінде (QWebEngineView).
+     Python басқарады: window.dcMap.init(...), setRegion, setSeason, setBase, setOpacity, refresh. -->
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+  html, body, #map { margin: 0; height: 100%; background: #b9a99a; }
+  body { font: 500 12px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #map { border-radius: 18px; overflow: hidden; }
+  .leaflet-container { font: 500 12px "Segoe UI", system-ui, sans-serif; background: #b9a99a; }
+  #status { position: absolute; z-index: 1000; left: 50%; top: 14px; transform: translateX(-50%); display: inline-flex;
+    align-items: center; gap: 8px; padding: 6px 14px; border-radius: 14px; background: rgba(42, 26, 20, .86); color: #fff6ef;
+    font-weight: 600; white-space: nowrap; pointer-events: none; }
+  #status[hidden] { display: none; }
+  #status::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35);
+    border-top-color: #fff; animation: spin .8s linear infinite; }
+  #status.is-error { background: rgba(169, 58, 40, .9); }
+  #status.is-error::before { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .leaflet-bar { border: 0 !important; border-radius: 14px !important; overflow: hidden; box-shadow: 0 10px 24px -12px rgba(40, 10, 0, .6) !important; }
+  .leaflet-bar a { width: 36px !important; height: 36px !important; line-height: 36px !important; background: rgba(255, 248, 243, .92) !important;
+    color: #2a1a14 !important; border-bottom-color: rgba(42, 26, 20, .08) !important; font-size: 18px !important; }
+  .leaflet-bar a:hover { background: #fff !important; }
+  .leaflet-control-attribution { background: rgba(255, 248, 243, .78) !important; border-radius: 10px 0 0 0; padding: 2px 8px !important; color: rgba(42, 26, 20, .64); }
+  .leaflet-control-attribution a { color: #a93a28; }
+  .leaflet-control-scale-line { border-color: rgba(42, 26, 20, .64) !important; background: rgba(255, 248, 243, .7) !important; color: #2a1a14; }
+  .leaflet-popup-content-wrapper { border-radius: 16px; background: rgba(255, 248, 243, .96); color: #2a1a14; box-shadow: 0 16px 32px -14px rgba(40, 10, 0, .6); }
+  .leaflet-popup-content { margin: 12px 16px; font: 500 13px/1.45 "Segoe UI", system-ui, sans-serif; }
+  .leaflet-popup-content strong { font-size: 14px; }
+  .leaflet-popup-tip { background: rgba(255, 248, 243, .96); }
+  .leaflet-tile-pane .ndvi-layer { transition: opacity .3s; }
+  .leaflet-interactive:focus { outline: none; }
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Қазақстанның NDVI картасы. Жылжыту үшін тінтуірді немесе бағыт пернелерін қолданыңыз."></div>
+<span id="status" hidden></span>
+<script src="leaflet/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+  const KZ_BOUNDS = [[40.5, 46.5], [55.5, 87.3]]; // оңтүстік-батыс, солтүстік-шығыс
+  const statusEl = document.getElementById('status');
+  let NDVI = null, map = null, ndviLayer = null, season = null, baseKey = 'sat', opacity = 0.8, motion = true;
+  let failed = 0;
+  const bases = {};
+  const providerName = () => (NDVI.provider === 'sentinel' ? 'Sentinel-2' : 'MODIS');
+
+  function setStatus(text, isError) {
+    statusEl.hidden = !text;
+    statusEl.textContent = text || '';
+    statusEl.classList.toggle('is-error', !!isError);
+  }
+  function layerLoaded() {  // көрінетін барлық тайл жүктелгенде
+    if (failed > 2) {
+      setStatus(NDVI.provider === 'sentinel'
+        ? 'NDVI суреттері жүктелмеді: Instance ID-ді немесе интернетті тексеріңіз'
+        : 'NDVI суреттері жүктелмеді: интернет байланысын тексеріңіз', true);
+    } else setStatus(null);
+    failed = 0;
+  }
+  function makeNdviLayer() {
+    const common = { bounds: KZ_BOUNDS, opacity: opacity, className: 'ndvi-layer', zIndex: 5 };
+    const layer = NDVI.provider === 'sentinel'
+      ? L.tileLayer.wms('https://sh.dataspace.copernicus.eu/ogc/wms/' + encodeURIComponent(NDVI.instance), Object.assign({}, common, {
+        layers: NDVI.layer, format: 'image/png', transparent: true, maxcc: 20, time: season.from + '/' + season.to, maxZoom: 16,
+        attribution: '© Copernicus Sentinel-2' }))
+      : L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_L3_NDVI_16Day/default/{time}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png',
+        Object.assign({}, common, { time: season.date, maxNativeZoom: 9, maxZoom: 16, attribution: 'NASA GIBS · MODIS Terra NDVI' }));
+    layer.on('loading', () => setStatus('NDVI жүктелуде · ' + providerName() + ' · ' + season.label));
+    layer.on('load', layerLoaded);
+    layer.on('tileerror', () => { failed += 1; });
+    return layer;
+  }
+  function swapNdvi() {
+    if (!map) return;
+    const old = ndviLayer;
+    failed = 0;
+    ndviLayer = makeNdviLayer().addTo(map);
+    if (old) map.removeLayer(old);
+  }
+  function nearestRegion(lat, lng) {
+    const km = (a, b) => {
+      const r = Math.PI / 180;
+      const d = Math.sin(((b[0] - a[0]) * r) / 2) ** 2
+        + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2;
+      return 12742 * Math.asin(Math.sqrt(d));
+    };
+    return NDVI.regions.map((reg) => Object.assign({}, reg, { km: km([lat, lng], reg.center) })).sort((a, b) => a.km - b.km)[0];
+  }
+  function flyToRegion(key) {
+    if (!map) return;
+    if (key === 'kz') { map.flyToBounds(KZ_BOUNDS, { animate: motion, duration: 1.2 }); return; }
+    const reg = NDVI.regions.find((r) => r.key === key);
+    if (reg) map.flyTo(reg.center, 7, { animate: motion, duration: 1.6 });
+  }
+  function addBorder(gj) {  // Қазақстан шекарасы және сыртын күңгірттейтін маска
+    if (!gj || !gj.features || !gj.features.length) return;
+    const geom = gj.features[0].geometry;
+    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    const holes = polys.map((poly) => poly[0].map(([lng, lat]) => [lat, lng]));
+    L.polygon([[[85, -179], [85, 179], [-85, 179], [-85, -179]]].concat(holes),
+      { stroke: false, fillColor: '#2a1a14', fillOpacity: 0.55, interactive: false }).addTo(map);
+    L.geoJSON(gj, { style: { color: '#fff8f3', weight: 2, opacity: 0.95, fill: false }, interactive: false }).addTo(map);
+  }
+
+  window.dcMap = {
+    init(cfg, border, opts) {
+      if (map) return;
+      NDVI = cfg;
+      season = NDVI.seasons[0];
+      motion = !opts || opts.motion !== false;
+      opacity = (opts && opts.opacity != null) ? opts.opacity : 0.8;
+      map = L.map('map', {
+        center: [48.02, 66.92], zoom: 5, minZoom: 4, maxZoom: 16,
+        maxBounds: L.latLngBounds(KZ_BOUNDS).pad(0.12), maxBoundsViscosity: 1.0, // шекарадан сыртқа шығармайды
+        zoomSnap: 0.5, fadeAnimation: motion, zoomAnimation: motion,
+      });
+      map.attributionControl.setPrefix('Leaflet');
+      L.control.scale({ metric: true, imperial: false }).addTo(map);
+      bases.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18, attribution: 'Esri, Maxar, Earthstar Geographics' });
+      bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+      bases[baseKey].addTo(map);
+      swapNdvi();
+      addBorder(border);
+      const home = NDVI.regions.find((r) => r.key === NDVI.region);  // пайдаланушының облысы
+      if (home) {
+        L.circleMarker(home.center, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#d4553c', fillOpacity: 1 })
+          .addTo(map).bindTooltip(home.name + ' · сіздің облысыңыз', { direction: 'top', offset: [0, -6] });
+        setTimeout(() => flyToRegion(home.key), motion ? 500 : 0);
+      }
+      map.on('click', (e) => {  // картаны басқанда: координата және жақын облыс орталығы
+        const lat = e.latlng.lat, lng = e.latlng.lng;
+        const near = nearestRegion(lat, lng);
+        const box = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = lat.toFixed(4) + '°, ' + lng.toFixed(4) + '°';
+        box.append(title, document.createElement('br'), 'Жақын орталық: ' + near.name + ' (' + Math.round(near.km) + ' км)',
+          document.createElement('br'), providerName() + ' · ' + season.label);
+        L.popup().setLatLng(e.latlng).setContent(box).openOn(map);
+      });
+    },
+    setBorder(gj) { if (map) addBorder(gj); },
+    setRegion(key) { flyToRegion(key); },
+    setSeason(key) {
+      const s = NDVI && NDVI.seasons.find((x) => x.key === key);
+      if (s) { season = s; swapNdvi(); }
+    },
+    setBase(key) {
+      if (!map || !bases[key] || key === baseKey) return;
+      map.removeLayer(bases[baseKey]);
+      baseKey = key;
+      bases[baseKey].addTo(map);
+    },
+    setOpacity(v) { opacity = v; if (ndviLayer) ndviLayer.setOpacity(v); },
+    refresh() {
+      if (!map || !ndviLayer) return;
+      failed = 0;
+      if (ndviLayer.setParams) ndviLayer.setParams({ _t: Date.now() }); else ndviLayer.redraw();
+    },
+    resize() { if (map) map.invalidateSize(); },
+  };
+})();
+</script>
+</body>
+</html>
